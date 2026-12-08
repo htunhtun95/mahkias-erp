@@ -9,6 +9,8 @@ import { documentAccept, openDocumentLibrary } from '../../../document-library-d
 import { formatMoney } from '../../../money-format';
 import { leadTimeLabel } from '../../../lead-time';
 import { quotationQuantity, quotationValidity } from '../../../quotation-terms';
+import { MarkdownViewComponent } from '../../../markdown-view/markdown-view';
+import { formatTags } from '../../../quotation-tags';
 import { usageDetails } from '../../../usage-fields';
 import { attachmentIcon, attachmentTone } from '../../../attachment-file';
 
@@ -20,13 +22,14 @@ export interface QuotationDetailDialogData {
 @Component({
   selector: 'app-quotation-detail-dialog',
   standalone: true,
-  imports: [MaterialModule],
+  imports: [MaterialModule, MarkdownViewComponent],
   templateUrl: './quotation-detail-dialog.html',
   styleUrls: ['./quotation-detail-dialog.css', '../../../attachment-files.css'],
 })
 export class QuotationDetailDialog implements OnInit {
   readonly leadTimeLabel = leadTimeLabel;
   readonly usageDetails = usageDetails;
+  readonly formatTags = formatTags;
   readonly fileIcon = attachmentIcon;
   readonly fileTone = attachmentTone;
   private api = inject(ProjectApiService);

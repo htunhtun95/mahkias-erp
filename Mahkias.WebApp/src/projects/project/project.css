@@ -119,6 +119,11 @@ h1 {
   font-weight: 500;
 }
 
+.meta-sep {
+  margin: 0 8px;
+  color: #80868b;
+}
+
 .summary {
   margin: 4px 0 0;
   max-width: 720px;

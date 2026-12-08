@@ -63,6 +63,10 @@ export class ProjectDetailsComponent implements OnInit, OnDestroy {
 
   project: Project | null = null;
 
+  get hasFiscalYear() {
+    return this.project?.fiscalYear != null;
+  }
+
   get hasDeadline() {
     return formatDeadline(this.project?.deadline) !== '—';
   }

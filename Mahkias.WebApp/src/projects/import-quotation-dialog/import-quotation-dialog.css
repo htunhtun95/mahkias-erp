@@ -242,15 +242,52 @@ h2 {
 .header-fields,
 .header-dates {
   position: relative;
-  z-index: 20;
+  z-index: 2;
   display: grid;
   grid-template-columns: minmax(160px, 0.9fr) minmax(180px, 1fr) minmax(220px, 1.4fr);
   gap: var(--form-row-gap) 12px;
+  overflow: visible;
+}
+
+.header-fields {
+  z-index: 4;
 }
 
 .header-fields.creating-supplier,
 .header-dates.creating-supplier {
   grid-template-columns: minmax(150px, 0.8fr) minmax(160px, 0.9fr) minmax(280px, 1.8fr);
+}
+
+.header-dates .remarks {
+  position: relative;
+  z-index: 0;
+  grid-column: 1 / -1;
+}
+
+.header-dates textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  min-height: 64px;
+  padding: 8px 12px;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  background: #fff;
+  color: #202124;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.header-dates textarea:hover:not(:focus) {
+  border-color: var(--field-border-hover);
+}
+
+.header-dates textarea:focus {
+  border-color: var(--field-focus);
+  box-shadow: var(--field-focus-ring);
+  outline: none;
 }
 
 .header-fields label {
@@ -306,7 +343,7 @@ label.invalid input:focus {
 
 .supplier-field {
   position: relative;
-  z-index: 2;
+  z-index: 5;
 }
 
 .supplier-control {

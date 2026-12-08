@@ -12,5 +12,7 @@ namespace Mahkias.Core.Modules.Projects
         Task<IReadOnlyList<LookupValueResult>> ListUnitsAsync();
 
         Task<IReadOnlyList<LookupValueResult>> ListConditionsAsync();
+
+        Task<IReadOnlyList<TagTypeResult>> ListTagTypesAsync();
     }
 }

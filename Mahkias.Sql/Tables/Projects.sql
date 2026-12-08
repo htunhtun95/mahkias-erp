@@ -5,6 +5,7 @@ CREATE TABLE [projects].[Projects]
     [Reference] NVARCHAR(100) NULL,
     [Description] NVARCHAR(MAX) NULL,
     [Deadline] DATETIME2 NULL,
+    [FiscalYear] INT NULL,
     [CreatedAt] DATETIME CONSTRAINT [DF_Projects_CreatedAt] DEFAULT (GETDATE()) NOT NULL,
     [ModifiedAt] DATETIME NULL,
     [IsDeleted] BIT CONSTRAINT [DF_Projects_IsDeleted] DEFAULT (0) NOT NULL,

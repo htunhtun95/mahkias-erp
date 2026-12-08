@@ -48,6 +48,7 @@
       >
         <span mat-sort-header="name">Project</span>
         <span>Description</span>
+        <span class="col-date" mat-sort-header="fiscalYear">Fiscal Year</span>
         <!--
           One date column. Sorts by modifiedAt. Null ModifiedAt values stay SQL
           nulls (they are not coalesced to CreatedAt), so nulls sort first on
@@ -77,6 +78,7 @@
             </span>
           </span>
           <span class="description" [attr.title]="project.description || null">{{ project.description }}</span>
+          <span class="col-date">{{ fiscalYearText(project) }}</span>
           <span class="col-date">{{ deadlineText(project) }}</span>
           <span class="col-date">{{ listDate(project) }}</span>
           <span class="col-actions row-actions">

@@ -41,6 +41,33 @@
       <span>CSO</span>
       <input maxlength="100" [(ngModel)]="cso" name="cso" autocomplete="off" [readonly]="readOnly" />
     </label>
+    <label>
+      <span>ARC</span>
+      <input [(ngModel)]="arc" name="arc" autocomplete="off" [readonly]="readOnly" />
+    </label>
+    <div class="wide tag-field">
+      <span>Tags</span>
+      <app-tag-chips
+        [tags]="tagChips"
+        [options]="tagOptions"
+        [disabled]="readOnly"
+        (tagsChange)="tagChips = $event"
+      />
+    </div>
+    <label class="wide">
+      <span>Remarks</span>
+      <textarea rows="3" [(ngModel)]="remarks" name="remarks" [readonly]="readOnly"></textarea>
+    </label>
+    <label class="wide">
+      <span>Additional info</span>
+      <textarea rows="4" [(ngModel)]="additionalInfo" name="additionalInfo" [readonly]="readOnly" placeholder="Markdown supported, for example **bold**, *italic*, and lists"></textarea>
+    </label>
+    @if (additionalInfo.trim()) {
+      <div class="wide preview">
+        <span>Preview</span>
+        <app-markdown [text]="additionalInfo" />
+      </div>
+    }
   </div>
   @if (error) {
     <p class="error">{{ error }}</p>

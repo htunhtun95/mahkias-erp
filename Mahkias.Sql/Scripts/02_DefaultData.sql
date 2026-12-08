@@ -22,6 +22,17 @@ BEGIN
 END
 GO
 
+IF OBJECT_ID(N'projects.TagTypes', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM [projects].[TagTypes] WHERE [Name] = N'Certificate of FAA')
+    INSERT INTO [projects].[TagTypes] ([Name]) VALUES (N'Certificate of FAA');
+IF OBJECT_ID(N'projects.TagTypes', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM [projects].[TagTypes] WHERE [Name] = N'Certificate of MFG')
+    INSERT INTO [projects].[TagTypes] ([Name]) VALUES (N'Certificate of MFG');
+IF OBJECT_ID(N'projects.TagTypes', N'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM [projects].[TagTypes] WHERE [Name] = N'C OF C')
+    INSERT INTO [projects].[TagTypes] ([Name]) VALUES (N'C OF C');
+GO
+
 IF OBJECT_ID(N'dbo.Conditions', N'U') IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM dbo.Conditions WHERE UPPER(Name) = N'RP' OR UPPER(Code) = N'RP')
 BEGIN

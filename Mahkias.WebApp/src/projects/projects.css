@@ -142,7 +142,7 @@ h1 {
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.4fr) 128px minmax(0, 1fr) 48px;
+  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.4fr) 110px 128px minmax(0, 1fr) 48px;
   position: relative;
   gap: 16px;
   width: 100%;

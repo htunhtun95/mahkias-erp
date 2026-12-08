@@ -26,6 +26,34 @@ FROM dbo.Conditions
 ORDER BY Id");
         }
 
+        public async Task<IReadOnlyList<TagTypeResult>> ListTagTypesAsync()
+        {
+            var values = new List<TagTypeResult>();
+            using var command = new SqlCommand(@"
+SELECT Id, Name
+FROM projects.TagTypes
+ORDER BY Id", _connection);
+            _connection.Open();
+            try
+            {
+                using var reader = await command.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    values.Add(new TagTypeResult
+                    {
+                        Id = reader.ReadIntValue("Id"),
+                        Name = reader.ReadStringValue("Name"),
+                    });
+                }
+            }
+            finally
+            {
+                _connection.Close();
+            }
+
+            return values;
+        }
+
         public override LookupValue PopulateRecord(SqlDataReader reader)
         {
             throw new NotImplementedException();

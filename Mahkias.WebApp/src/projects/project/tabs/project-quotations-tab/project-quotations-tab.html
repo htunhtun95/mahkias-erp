@@ -143,12 +143,19 @@
                     </label>
                     <span>{{ line.dsnNo || '—' }}</span>
                     <span>{{ line.partNo || '—' }}</span>
-                    <span class="description">
+                    <div class="description">
                       <span class="description-main">{{ line.description || '—' }}</span>
                       @for (detail of usageDetails(line); track detail.label) {
                         <span class="usage-line"><span class="usage-key">{{ detail.label }}:</span>{{ detail.value }}</span>
                       }
-                    </span>
+                      @if (formatTags(line.tags)) {
+                        <span class="usage-line"><span class="usage-key">Tags:</span> {{ formatTags(line.tags) }}</span>
+                      }
+                      @if (line.additionalInfo?.trim()) {
+                        <span class="usage-key">Additional info</span>
+                        <app-markdown [text]="line.additionalInfo" />
+                      }
+                    </div>
                     <span>{{ leadTimeLabel(line.leadTime) }}</span>
                     <span>{{ line.currencyCode || 'USD' }}</span>
                     <span class="qty-stack">

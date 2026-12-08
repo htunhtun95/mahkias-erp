@@ -52,6 +52,7 @@ namespace Mahkias.Api.Controllers
                 Reference = p.Reference,
                 Description = p.Description,
                 Deadline = p.Deadline,
+                FiscalYear = p.FiscalYear,
                 CreatedAt = p.CreatedAt,
                 ModifiedAt = p.ModifiedAt
             }).ToList();
@@ -71,12 +72,19 @@ namespace Mahkias.Api.Controllers
                 return BadRequest("Name is required.");
             }
 
+            var fiscalYearError = FiscalYearError(request.FiscalYear);
+            if (fiscalYearError != null)
+            {
+                return fiscalYearError;
+            }
+
             var id = await _uow.Projects.AddAsync(new UpsertProjectArgs
             {
                 Name = request.Name.Trim(),
                 Reference = request.Reference?.Trim(),
                 Description = request.Description?.Trim(),
-                Deadline = request.Deadline
+                Deadline = request.Deadline,
+                FiscalYear = request.FiscalYear
             });
 
             if (id < 0)
@@ -106,6 +114,12 @@ namespace Mahkias.Api.Controllers
                 return BadRequest("Name is required.");
             }
 
+            var fiscalYearError = FiscalYearError(request.FiscalYear);
+            if (fiscalYearError != null)
+            {
+                return fiscalYearError;
+            }
+
             var before = await _context.Projects.AsNoTracking().FirstOrDefaultAsync(project => project.Id == id);
             var current = await _uow.ProjectDocuments.GetDriveFolderAsync(id);
             var name = request.Name.Trim();
@@ -119,7 +133,8 @@ namespace Mahkias.Api.Controllers
                 Name = name,
                 Reference = reference,
                 Description = request.Description?.Trim(),
-                Deadline = request.Deadline
+                Deadline = request.Deadline,
+                FiscalYear = request.FiscalYear
             });
 
             if (status < 0)
@@ -150,6 +165,10 @@ namespace Mahkias.Api.Controllers
                 if (before.Deadline?.Date != request.Deadline?.Date)
                 {
                     fields.Add("deadline");
+                }
+                if (before.FiscalYear != request.FiscalYear)
+                {
+                    fields.Add("fiscal year");
                 }
                 await RecordAsync(id, "Updated", ProjectHistoryText.Updated(fields));
             }
@@ -229,6 +248,7 @@ namespace Mahkias.Api.Controllers
                 Reference = project.Reference,
                 Description = project.Description,
                 Deadline = project.Deadline,
+                FiscalYear = project.FiscalYear,
                 CreatedAt = project.CreatedAt,
                 ModifiedAt = project.ModifiedAt,
                 Activities = activities.Select(ToResponse).ToList()
@@ -539,9 +559,22 @@ namespace Mahkias.Api.Controllers
                 Reference = project?.Reference,
                 Description = project?.Description,
                 Deadline = project?.Deadline,
+                FiscalYear = project?.FiscalYear,
                 CreatedAt = project?.CreatedAt,
                 ModifiedAt = project?.ModifiedAt
             };
+        }
+
+        private IActionResult FiscalYearError(int? fiscalYear)
+        {
+            var twoDigit = fiscalYear is >= 0 and <= 99;
+            var fourDigit = fiscalYear is >= 1000 and <= 9999;
+            if (fiscalYear != null && !twoDigit && !fourDigit)
+            {
+                return BadRequest(new { message = "Fiscal year must be a 2-digit or 4-digit year, or left blank." });
+            }
+
+            return null;
         }
 
         private static string Suggest(IReadOnlyList<ActivityColumn> columns, params string[] names)

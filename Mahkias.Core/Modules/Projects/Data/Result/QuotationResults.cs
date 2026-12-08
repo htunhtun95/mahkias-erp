@@ -134,6 +134,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
 
         public DateTime? ValidUntil { get; set; }
 
+        public string Remarks { get; set; }
+
         public int ItemCount { get; set; }
 
         public decimal TotalPrice { get; set; }
@@ -176,6 +178,14 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
         public string CSN { get; set; }
 
         public string CSO { get; set; }
+
+        public string Remarks { get; set; }
+
+        public string ARC { get; set; }
+
+        public string Tags { get; set; }
+
+        public string AdditionalInfo { get; set; }
 
         public string Unit { get; set; }
 
@@ -263,6 +273,14 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
         public string CSN { get; set; }
 
         public string CSO { get; set; }
+
+        public string Remarks { get; set; }
+
+        public string ARC { get; set; }
+
+        public string Tags { get; set; }
+
+        public string AdditionalInfo { get; set; }
 
         public string Condition { get; set; }
 

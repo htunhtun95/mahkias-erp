@@ -54,6 +54,7 @@ namespace Mahkias.Data.Modules.Projects.Repositories
                                 CreatedAt = reader.ReadDateTimeValue("CreatedAt"),
                                 ModifiedAt = reader.ReadNullableDateTimeValue("ModifiedAt"),
                                 Deadline = reader.ReadNullableDateTimeValue("Deadline"),
+                                FiscalYear = reader.ReadNullableIntValue("FiscalYear"),
                             });
                         }
 
@@ -94,7 +95,7 @@ namespace Mahkias.Data.Modules.Projects.Repositories
                             result.Reference = reader.ReadStringValue("Reference");
                             result.Name = reader.ReadStringValue("Name");
                             result.Description = reader.ReadStringValue("Description");
-                            result.FiscalYear = reader.ReadIntValue("FiscalYear");
+                            result.FiscalYear = reader.ReadNullableIntValue("FiscalYear");
                             result.Deadline = reader.ReadNullableDateTimeValue("Deadline");
                             result.ProjectStatusId = reader.ReadIntValue("ProjectStatusId");
                             result.ProjectStatus = reader.ReadStringValue("ProjectStatus");
@@ -121,6 +122,7 @@ namespace Mahkias.Data.Modules.Projects.Repositories
                 command.Parameters.AddNVarChar("Reference", args.Reference, 100);
                 command.Parameters.AddNVarCharMax("Description", args.Description);
                 command.Parameters.AddNullableDateTime("Deadline", args.Deadline);
+                command.Parameters.AddNullableInt("FiscalYear", args.FiscalYear);
                 command.Connection = _connection;
                 _connection.Open();
                 try
@@ -145,6 +147,7 @@ namespace Mahkias.Data.Modules.Projects.Repositories
                 command.Parameters.AddNVarChar("Reference", args.Reference, 100);
                 command.Parameters.AddNVarCharMax("Description", args.Description);
                 command.Parameters.AddNullableDateTime("Deadline", args.Deadline);
+                command.Parameters.AddNullableInt("FiscalYear", args.FiscalYear);
                 command.Connection = _connection;
                 _connection.Open();
 

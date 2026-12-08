@@ -9,6 +9,7 @@ export interface Project {
   reference: string;
   description: string;
   deadline?: string | null;
+  fiscalYear?: number | null;
   createdAt?: string | null;
   modifiedAt?: string | null;
   activities?: Activity[];
@@ -136,6 +137,7 @@ export interface CreateProjectRequest {
   reference: string;
   description: string;
   deadline?: string | null;
+  fiscalYear?: number | null;
 }
 
 export interface PartSuggestion {
@@ -288,6 +290,11 @@ export interface SupplierDetail extends Supplier {
   quotations: SupplierQuotation[];
 }
 
+export interface TagType {
+  id: number;
+  name: string;
+}
+
 export interface LookupValue {
   id: number;
   name: string;
@@ -313,6 +320,7 @@ export interface QuotationListItem {
   modifiedAt?: string | null;
   quotedDate?: string | null;
   validUntil?: string | null;
+  remarks?: string | null;
   itemCount: number;
   totalPrice: number;
   currencyId?: number | null;
@@ -348,6 +356,10 @@ export interface QuotationLine {
   tso?: string | null;
   csn?: string | null;
   cso?: string | null;
+  remarks?: string | null;
+  arc?: string | null;
+  tags?: string | null;
+  additionalInfo?: string | null;
   unit?: string | null;
   leadTime?: number | null;
   minimumQty?: number | null;
@@ -430,6 +442,10 @@ export interface ActivityQuotationLink {
   tso?: string | null;
   csn?: string | null;
   cso?: string | null;
+  remarks?: string | null;
+  arc?: string | null;
+  tags?: string | null;
+  additionalInfo?: string | null;
   condition?: string | null;
   unit?: string | null;
   leadTime?: number | null;
@@ -458,6 +474,10 @@ export interface QuotationItemInput {
   tso?: string | null;
   csn?: string | null;
   cso?: string | null;
+  remarks?: string | null;
+  arc?: string | null;
+  tags?: string | null;
+  additionalInfo?: string | null;
   unit?: string | null;
   leadTime?: number | null;
   minimumQty?: number | null;
@@ -511,6 +531,10 @@ export interface QuotationExcelMapping {
     tso?: string;
     csn?: string;
     cso?: string;
+    remarks?: string;
+    arc?: string;
+    tags?: string;
+    additionalInfo?: string;
     quotedDate?: string;
     validUntil?: string;
     unitPrice?: string;
@@ -1155,6 +1179,10 @@ export class ProjectApiService {
     return this.cached('conditions', () => this.http.get<LookupValue[]>(`${this.baseUrl}/conditions`));
   }
 
+  tagTypes() {
+    return this.cached('tag-types', () => this.http.get<TagType[]>(`${this.baseUrl}/lookup/tag-types`));
+  }
+
   purchaseOrderStatuses() {
     return this.cached('purchase-order-statuses', () => this.http.get<LookupValue[]>(`${this.baseUrl}/purchase-order-statuses`));
   }
@@ -1191,6 +1219,7 @@ export class ProjectApiService {
     currencyId?: number | null;
     quotedDate?: string | null;
     validUntil?: string | null;
+    remarks?: string | null;
     items: QuotationItemInput[];
     charges?: QuotationChargeInput[];
   }) {
@@ -1212,6 +1241,7 @@ export class ProjectApiService {
     currencyId?: number | null;
     quotedDate?: string | null;
     validUntil?: string | null;
+    remarks?: string | null;
     items: QuotationItemInput[];
     charges?: QuotationChargeInput[];
     duplicateHandling?: 'merge' | 'choose' | 'separate';
@@ -1227,6 +1257,7 @@ export class ProjectApiService {
       currencyId?: number | null;
       quotedDate?: string | null;
       validUntil?: string | null;
+      remarks?: string | null;
       items: QuotationItemInput[];
       charges?: QuotationChargeInput[];
     },
@@ -1240,6 +1271,7 @@ export class ProjectApiService {
     }
     form.append('quotedDate', body.quotedDate ?? '');
     form.append('validUntil', body.validUntil ?? '');
+    form.append('remarks', body.remarks ?? '');
     form.append('items', JSON.stringify(body.items));
     form.append('charges', JSON.stringify(body.charges ?? []));
     if (file) {
@@ -1257,6 +1289,7 @@ export class ProjectApiService {
       currencyId?: number | null;
       quotedDate?: string | null;
       validUntil?: string | null;
+      remarks?: string | null;
       items: QuotationItemInput[];
       charges?: QuotationChargeInput[];
     },
@@ -1271,6 +1304,7 @@ export class ProjectApiService {
     }
     form.append('quotedDate', body.quotedDate ?? '');
     form.append('validUntil', body.validUntil ?? '');
+    form.append('remarks', body.remarks ?? '');
     form.append('items', JSON.stringify(body.items));
     form.append('charges', JSON.stringify(body.charges ?? []));
     if (documentId) {
@@ -1306,6 +1340,10 @@ export class ProjectApiService {
       tsoColumn?: string;
       csnColumn?: string;
       csoColumn?: string;
+      remarksColumn?: string;
+      arcColumn?: string;
+      tagsColumn?: string;
+      additionalInfoColumn?: string;
       quotedDateColumn?: string;
       validUntilColumn?: string;
       unitPriceColumn: string;
@@ -1344,6 +1382,10 @@ export class ProjectApiService {
     body.append('tsoColumn', mapping.tsoColumn ?? '');
     body.append('csnColumn', mapping.csnColumn ?? '');
     body.append('csoColumn', mapping.csoColumn ?? '');
+    body.append('remarksColumn', mapping.remarksColumn ?? '');
+    body.append('arcColumn', mapping.arcColumn ?? '');
+    body.append('tagsColumn', mapping.tagsColumn ?? '');
+    body.append('additionalInfoColumn', mapping.additionalInfoColumn ?? '');
     body.append('quotedDateColumn', mapping.quotedDateColumn ?? '');
     body.append('validUntilColumn', mapping.validUntilColumn ?? '');
     body.append('unitPriceColumn', mapping.unitPriceColumn ?? '');

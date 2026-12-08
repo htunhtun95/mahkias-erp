@@ -8,6 +8,7 @@ namespace Mahkias.Api.Modules.Projects
         public string Reference { get; set; }
         public string Description { get; set; }
         public DateTime? Deadline { get; set; }
+        public int? FiscalYear { get; set; }
     }
 
     public class ProjectListResponse
@@ -23,6 +24,7 @@ namespace Mahkias.Api.Modules.Projects
         public string Reference { get; set; }
         public string Description { get; set; }
         public DateTime? Deadline { get; set; }
+        public int? FiscalYear { get; set; }
         public DateTime? CreatedAt { get; set; }
         public DateTime? ModifiedAt { get; set; }
         public List<ActivityResponse> Activities { get; set; } = new();

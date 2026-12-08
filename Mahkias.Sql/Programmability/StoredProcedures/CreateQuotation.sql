@@ -7,13 +7,18 @@ CREATE PROCEDURE [dbo].[CreateQuotation]
     @CurrencyId INT = NULL,
     @QuotedDate DATETIME = NULL,
     @ValidUntil DATETIME = NULL,
+    @Remarks NVARCHAR(MAX) = NULL,
     @ProjectIds [dbo].[NumberTableType] READONLY,
     -- NumericValue1 = ActivityId, NumericValue2 = ActivityGroupId, NumericValue3 = AlternativePartId, NumericValue4 = Quantity, NumericValue5 = CurrencyId, NumericValue6 = MinimumQty, NumericValue7 = ActivityTypeId
     -- BitValue1 = IsAlternativePart
     -- TextValue1 = DsnNo, TextValue2 = PartNo, TextValue3 = PartDescription, TextValue4 = Condition, TextValue5 = LeadTime (days), TextValue6 = Unit
     -- TextValue7 = JSON {"SerialNo","TSN","TSO","CSN","CSO"}
+    -- NumericValue8 = row number matching @AdditionalInfo.RowNumber
+    -- TextValue8 = Remarks, TextValue9 = ARC, TextValue10 = Tags
     -- DecimalValue1 = UnitPrice, DecimalValue2 = TotalPrice
-    @Items [dbo].[DefaultGenericTableType] READONLY
+    @Items [dbo].[DefaultGenericTableType] READONLY,
+    -- RowNumber matches Items.NumericValue8. Value = AdditionalInfo.
+    @AdditionalInfo [dbo].[LongTextListType] READONLY
 )
 AS
 BEGIN
@@ -63,7 +68,7 @@ BEGIN
 
         DECLARE @Id INT;
 
-        INSERT INTO projects.Quotations (SupplierId, Code, SupplierReference, DriveFileLink, CurrencyId, ExchangeRate, BaseTotalAmount, QuotedDate, ValidUntil)
+        INSERT INTO projects.Quotations (SupplierId, Code, SupplierReference, DriveFileLink, CurrencyId, ExchangeRate, BaseTotalAmount, QuotedDate, ValidUntil, Remarks)
         VALUES (
             @SupplierId,
             N'T' + REPLACE(CONVERT(NVARCHAR(36), NEWID()), N'-', N''),
@@ -73,7 +78,8 @@ BEGIN
             @ExchangeRate,
             0,
             @QuotedDate,
-            @ValidUntil
+            @ValidUntil,
+            NULLIF(LTRIM(RTRIM(@Remarks)), N'')
         );
 
         SET @Id = CAST(SCOPE_IDENTITY() AS INT);
@@ -183,7 +189,11 @@ BEGIN
             MinimumQty,
             UnitId,
             ConditionId,
-            ActivityTypeId
+            ActivityTypeId,
+            Remarks,
+            ARC,
+            Tags,
+            AdditionalInfo
         )
         SELECT
             @Id,
@@ -212,8 +222,13 @@ BEGIN
             CASE WHEN I.NumericValue6 > 0 THEN I.NumericValue6 ELSE NULL END,
             UnitMatch.Id,
             ConditionMatch.Id,
-            TypeMatch.Id
+            TypeMatch.Id,
+            NULLIF(LTRIM(RTRIM(I.TextValue8)), N''),
+            NULLIF(LTRIM(RTRIM(I.TextValue9)), N''),
+            NULLIF(LTRIM(RTRIM(I.TextValue10)), N''),
+            NULLIF(LTRIM(RTRIM(Extra.Value)), N'')
         FROM @Items AS I
+        LEFT JOIN @AdditionalInfo AS Extra ON Extra.RowNumber = I.NumericValue8
         CROSS APPLY (
             SELECT
                 CurrencyId = COALESCE(Active.Id, @ResolvedCurrencyId, @BaseCurrencyId),

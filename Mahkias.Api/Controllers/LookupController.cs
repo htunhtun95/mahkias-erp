@@ -26,5 +26,11 @@ namespace Mahkias.Api.Controllers
         {
             return Ok(await _uow.Lookups.ListConditionsAsync());
         }
+
+        [HttpGet("/api/lookup/tag-types")]
+        public async Task<IActionResult> TagTypes()
+        {
+            return Ok(await _uow.Lookups.ListTagTypesAsync());
+        }
     }
 }

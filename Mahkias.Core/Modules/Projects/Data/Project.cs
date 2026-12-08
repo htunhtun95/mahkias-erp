@@ -12,6 +12,8 @@ namespace Mahkias.Core.Modules.Projects.Data
 
         public DateTime? Deadline { get; set; }
 
+        public int? FiscalYear { get; set; }
+
         public DateTime CreatedAt { get; set; }
 
         public DateTime? ModifiedAt { get; set; }

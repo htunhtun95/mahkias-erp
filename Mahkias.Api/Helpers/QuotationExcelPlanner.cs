@@ -35,6 +35,14 @@ namespace Mahkias.Api.Helpers
 
         public string Cso { get; set; }
 
+        public string Remarks { get; set; }
+
+        public string ARC { get; set; }
+
+        public string Tags { get; set; }
+
+        public string AdditionalInfo { get; set; }
+
         public DateTime? QuotedDate { get; set; }
 
         public DateTime? ValidUntil { get; set; }
@@ -156,6 +164,10 @@ namespace Mahkias.Api.Helpers
                 var tso = OptionalText(source, form.TsoColumn, "TSO", errors);
                 var csn = OptionalText(source, form.CsnColumn, "CSN", errors);
                 var cso = OptionalText(source, form.CsoColumn, "CSO", errors);
+                var remarks = OptionalLongText(source, form.RemarksColumn);
+                var arc = OptionalLongText(source, form.ArcColumn);
+                var tags = TagJson.NormalizeImported(OptionalLongText(source, form.TagsColumn));
+                var additionalInfo = OptionalLongText(source, form.AdditionalInfoColumn);
 
                 if (!TryDate(string.IsNullOrWhiteSpace(quotedDateText) ? form.DefaultQuotedDate : quotedDateText, out var quotedDate))
                 {
@@ -237,6 +249,10 @@ namespace Mahkias.Api.Helpers
                     Tso = tso,
                     Csn = csn,
                     Cso = cso,
+                    Remarks = remarks,
+                    ARC = arc,
+                    Tags = tags,
+                    AdditionalInfo = additionalInfo,
                     QuotedDate = quotedDate,
                     ValidUntil = validUntil,
                     UnitPrice = unit,
@@ -284,6 +300,12 @@ namespace Mahkias.Api.Helpers
             }
 
             return text;
+        }
+
+        private static string OptionalLongText(ActivityDataRow row, string column)
+        {
+            var text = Cell(row, column);
+            return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         }
 
         private static string CellOrDefault(ActivityDataRow row, string column, string fallback)

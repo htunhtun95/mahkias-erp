@@ -383,7 +383,7 @@ ORDER BY TRY_CONVERT(bigint, SUBSTRING(Q.Code, NULLIF(PATINDEX(N'%[0-9]%', Q.Cod
             QuotationDetailResult detail = null;
             using var command = new SqlCommand(@"
 SELECT Q.Id, Q.SupplierId, S.Name AS SupplierName, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-       Q.QuotedDate, Q.ValidUntil,
+       Q.QuotedDate, Q.ValidUntil, Q.Remarks,
        Q.CurrencyId, C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol, Q.ExchangeRate, Q.BaseTotalAmount
 FROM projects.Quotations Q
 INNER JOIN projects.Suppliers S ON S.Id = Q.SupplierId
@@ -397,7 +397,7 @@ SELECT I.Id, COALESCE(NULLIF(LTRIM(RTRIM(I.DsnNo)), N''), A.DSNNo) AS DsnNo,
            ELSE I.PartNo
        END AS PartNo,
        I.IsAlternativePart, I.PartDescription,
-       I.Condition, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, U.Name AS Unit, I.LeadTime, I.MinimumQty,
+       I.Condition, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, U.Name AS Unit, I.LeadTime, I.MinimumQty,
        I.UnitPrice, I.Quantity, I.TotalPrice, I.CurrencyId, C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol,
        I.ExchangeRate, I.BaseUnitPrice, I.BaseTotalPrice, I.ActivityId, A.DSNNo AS ActivityDsn, A.PartNo AS ActivityPart,
        I.ActivityTypeId, AT.Name AS ActivityType
@@ -433,6 +433,7 @@ ORDER BY SortOrder, Id;", _connection);
                         ModifiedAt = reader.ReadNullableDateTimeValue("ModifiedAt"),
                         QuotedDate = reader.ReadNullableDateTimeValue("QuotedDate"),
                         ValidUntil = reader.ReadNullableDateTimeValue("ValidUntil"),
+                        Remarks = reader.ReadNullableStringValue("Remarks"),
                         CurrencyId = reader.ReadIntValue("CurrencyId"),
                         CurrencyCode = reader.ReadStringValue("CurrencyCode"),
                         CurrencySymbol = reader.ReadStringValue("CurrencySymbol"),
@@ -461,6 +462,10 @@ ORDER BY SortOrder, Id;", _connection);
                             TSO = reader.ReadStringValue("TSO"),
                             CSN = reader.ReadStringValue("CSN"),
                             CSO = reader.ReadStringValue("CSO"),
+                            Remarks = reader.ReadNullableStringValue("Remarks"),
+                            ARC = reader.ReadNullableStringValue("ARC"),
+                            Tags = reader.ReadNullableStringValue("Tags"),
+                            AdditionalInfo = reader.ReadNullableStringValue("AdditionalInfo"),
                             Unit = reader.ReadStringValue("Unit"),
                             LeadTime = reader.ReadNullableIntValue("LeadTime"),
                             MinimumQty = reader.ReadNullableIntValue("MinimumQty"),
@@ -576,7 +581,7 @@ AltOnlyKeys AS (
 ProjectItems AS (
     SELECT Q.SupplierId, Q.Id AS QuotationId, I.Id AS ItemId, Q.Code AS QuotationRef, S.Name AS SupplierName,
            Q.SupplierReference AS SupplierQuotationRef, I.PartNo, I.PartDescription AS Description,
-           I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO,
+           I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo,
            I.Condition, U.Name AS Unit, I.LeadTime, I.MinimumQty, I.Quantity, Q.QuotedDate, Q.ValidUntil,
            I.UnitPrice, I.TotalPrice,
            COALESCE(I.BaseUnitPrice, I.UnitPrice) AS BaseUnitPrice,
@@ -598,7 +603,7 @@ ProjectItems AS (
 ),
 DsnMatched AS (
     SELECT A.Id AS ActivityId, I.SupplierId, I.QuotationId, I.ItemId, I.QuotationRef, I.SupplierName, I.SupplierQuotationRef,
-           I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
+           I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
            I.UnitPrice, I.TotalPrice, I.BaseUnitPrice, I.BaseTotalPrice, I.CurrencyCode, I.CurrencySymbol, I.RecordedAt,
            CASE WHEN AF.ActivityId IS NOT NULL THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS AlternativePart
     FROM ProjectActivities A
@@ -615,7 +620,7 @@ DsnMatched AS (
 ),
 AltMatched AS (
     SELECT A.Id AS ActivityId, I.SupplierId, I.QuotationId, I.ItemId, I.QuotationRef, I.SupplierName, I.SupplierQuotationRef,
-           I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
+           I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
            I.UnitPrice, I.TotalPrice, I.BaseUnitPrice, I.BaseTotalPrice, I.CurrencyCode, I.CurrencySymbol, I.RecordedAt,
            CASE WHEN AF.ActivityId IS NOT NULL THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS AlternativePart
     FROM ProjectActivities A
@@ -637,7 +642,7 @@ Ranked AS (
            ROW_NUMBER() OVER (PARTITION BY ActivityId ORDER BY BaseUnitPrice ASC, QuotationId ASC, ItemId ASC) AS QuoteRank
     FROM Matched
 )
-SELECT ActivityId, SupplierId, ItemId, QuotationId, QuotationRef, SupplierName, SupplierQuotationRef, PartNo, Description, SerialNo, TSN, TSO, CSN, CSO, Condition, Unit, LeadTime, MinimumQty, Quantity, QuotedDate, ValidUntil, AlternativePart,
+SELECT ActivityId, SupplierId, ItemId, QuotationId, QuotationRef, SupplierName, SupplierQuotationRef, PartNo, Description, SerialNo, TSN, TSO, CSN, CSO, Remarks, ARC, Tags, AdditionalInfo, Condition, Unit, LeadTime, MinimumQty, Quantity, QuotedDate, ValidUntil, AlternativePart,
        UnitPrice, TotalPrice, CurrencyCode, CurrencySymbol, BaseUnitPrice, BaseTotalPrice, RecordedAt,
        CASE WHEN QuoteRank = 1 THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS Lowest
 FROM Ranked
@@ -665,6 +670,10 @@ ORDER BY ActivityId, QuoteRank, QuotationId", _connection);
                         TSO = reader.ReadStringValue("TSO"),
                         CSN = reader.ReadStringValue("CSN"),
                         CSO = reader.ReadStringValue("CSO"),
+                        Remarks = reader.ReadNullableStringValue("Remarks"),
+                        ARC = reader.ReadNullableStringValue("ARC"),
+                        Tags = reader.ReadNullableStringValue("Tags"),
+                        AdditionalInfo = reader.ReadNullableStringValue("AdditionalInfo"),
                         Condition = reader.ReadStringValue("Condition"),
                         Unit = reader.ReadStringValue("Unit"),
                         LeadTime = reader.ReadNullableIntValue("LeadTime"),
@@ -994,7 +1003,9 @@ WHERE Id = @QuotationId;", _connection, transaction);
             command.Parameters.AddNullableInt("CurrencyId", args.CurrencyId);
             command.Parameters.AddNullableDateTime("QuotedDate", args.QuotedDate);
             command.Parameters.AddNullableDateTime("ValidUntil", args.ValidUntil);
+            command.Parameters.AddNVarCharMax("Remarks", NullIfBlank(args.Remarks), false);
             command.Parameters.AddTable("Items", ItemTable(args.Items), "dbo.DefaultGenericTableType");
+            command.Parameters.AddTable("AdditionalInfo", AdditionalInfoTable(args.Items), "dbo.LongTextListType");
             var updated = await command.ExecuteScalarAsync(cancellationToken);
             return updated != null && updated != DBNull.Value && Convert.ToInt32(updated) > 0;
         }
@@ -1043,8 +1054,10 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
             command.Parameters.AddNullableInt("CurrencyId", args.CurrencyId);
             command.Parameters.AddNullableDateTime("QuotedDate", args.QuotedDate);
             command.Parameters.AddNullableDateTime("ValidUntil", args.ValidUntil);
+            command.Parameters.AddNVarCharMax("Remarks", NullIfBlank(args.Remarks), false);
             command.Parameters.AddTable("ProjectIds", ProjectIdTable(args.ProjectIds), "dbo.NumberTableType");
             command.Parameters.AddTable("Items", ItemTable(args.Items), "dbo.DefaultGenericTableType");
+            command.Parameters.AddTable("AdditionalInfo", AdditionalInfoTable(args.Items), "dbo.LongTextListType");
         }
 
         private static async Task RollbackQuietlyAsync(SqlTransaction transaction)
@@ -1072,9 +1085,10 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
         {
             var rows = (items ?? Array.Empty<QuotationItemWrite>())
                 .Where(item => item != null)
-                .Select(item => new DefaultGenericTableType
+                .Select((item, index) => new DefaultGenericTableType
                 {
                     NumericValue1 = item.ActivityId,
+                    NumericValue8 = index + 1,
                     NumericValue2 = item.ActivityGroupId,
                     NumericValue3 = item.AlternativePartId,
                     NumericValue4 = item.Quantity,
@@ -1086,6 +1100,9 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
                     TextValue5 = item.LeadTime?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     TextValue6 = item.Unit,
                     TextValue7 = UsageJson(item),
+                    TextValue8 = NullIfBlank(item.Remarks),
+                    TextValue9 = NullIfBlank(item.ARC),
+                    TextValue10 = NullIfBlank(item.Tags),
                     NumericValue5 = item.CurrencyId,
                     NumericValue6 = item.MinimumQty,
                     NumericValue7 = item.ActivityTypeId,
@@ -1094,6 +1111,23 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
                 })
                 .ToList();
             return rows.ToGenericDatatableNullableArgs();
+        }
+
+        private static DataTable AdditionalInfoTable(IReadOnlyList<QuotationItemWrite> items)
+        {
+            var table = new DataTable();
+            table.Columns.Add("RowNumber", typeof(int));
+            table.Columns.Add("Value", typeof(string));
+            var rows = (items ?? Array.Empty<QuotationItemWrite>()).Where(item => item != null).ToList();
+            for (var index = 0; index < rows.Count; index++)
+            {
+                var row = table.NewRow();
+                row["RowNumber"] = index + 1;
+                row["Value"] = (object)NullIfBlank(rows[index].AdditionalInfo) ?? DBNull.Value;
+                table.Rows.Add(row);
+            }
+
+            return table;
         }
 
         private static string UsageJson(QuotationItemWrite item)

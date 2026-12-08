@@ -4,7 +4,8 @@ CREATE PROCEDURE [dbo].[CreateProject]
     @Name NVARCHAR(250),
     @Reference NVARCHAR(100),
     @Description NVARCHAR(MAX),
-    @Deadline DATETIME2 = NULL
+    @Deadline DATETIME2 = NULL,
+    @FiscalYear INT = NULL
 )
 AS
 BEGIN
@@ -30,6 +31,7 @@ BEGIN
         Reference,
         Description,
         Deadline,
+        FiscalYear,
         CreatedAt
     )
     VALUES
@@ -38,6 +40,7 @@ BEGIN
         @Ref,
         @Description,
         @Deadline,
+        @FiscalYear,
         GETDATE()
     );
 

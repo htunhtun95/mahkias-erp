@@ -31,6 +31,14 @@ namespace Mahkias.Api.Modules.Projects
 
         public string CSO { get; set; }
 
+        public string Remarks { get; set; }
+
+        public string ARC { get; set; }
+
+        public string Tags { get; set; }
+
+        public string AdditionalInfo { get; set; }
+
         public string Unit { get; set; }
 
         public int? LeadTime { get; set; }
@@ -82,6 +90,8 @@ namespace Mahkias.Api.Modules.Projects
 
         public DateTime? ValidUntil { get; set; }
 
+        public string Remarks { get; set; }
+
         public List<QuotationItemRequest> Items { get; set; } = new List<QuotationItemRequest>();
 
         public List<QuotationChargeRequest> Charges { get; set; }
@@ -100,6 +110,8 @@ namespace Mahkias.Api.Modules.Projects
         public string QuotedDate { get; set; }
 
         public string ValidUntil { get; set; }
+
+        public string Remarks { get; set; }
 
         public string Items { get; set; }
 
@@ -139,6 +151,14 @@ namespace Mahkias.Api.Modules.Projects
         public string CsnColumn { get; set; }
 
         public string CsoColumn { get; set; }
+
+        public string RemarksColumn { get; set; }
+
+        public string ArcColumn { get; set; }
+
+        public string TagsColumn { get; set; }
+
+        public string AdditionalInfoColumn { get; set; }
 
         public string QuotedDateColumn { get; set; }
 

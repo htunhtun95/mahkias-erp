@@ -15,6 +15,8 @@ import { formatFileSize } from '../../projects/document-manager/document-manager
 import { leadTimeLabel } from '../../projects/lead-time';
 import { formatMoney } from '../../projects/money-format';
 import { quotationQuantity, quotationValidity } from '../../projects/quotation-terms';
+import { MarkdownViewComponent } from '../../projects/markdown-view/markdown-view';
+import { formatTags } from '../../projects/quotation-tags';
 import { usageDetails } from '../../projects/usage-fields';
 import { attachmentIcon, attachmentTone } from '../../projects/attachment-file';
 import { openQuotationEditor } from '../quotation-pane';
@@ -22,13 +24,14 @@ import { openQuotationEditor } from '../quotation-pane';
 @Component({
   selector: 'app-quotation-details',
   standalone: true,
-  imports: [RouterModule, MaterialModule],
+  imports: [RouterModule, MaterialModule, MarkdownViewComponent],
   templateUrl: './quotation.html',
   styleUrls: ['./quotation.css', '../../projects/attachment-files.css'],
 })
 export class QuotationDetailsComponent implements OnInit, OnDestroy {
   readonly leadTimeLabel = leadTimeLabel;
   readonly usageDetails = usageDetails;
+  readonly formatTags = formatTags;
   readonly fileSize = formatFileSize;
   readonly fileIcon = attachmentIcon;
   readonly fileTone = attachmentTone;

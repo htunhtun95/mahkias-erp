@@ -7,12 +7,17 @@ CREATE PROCEDURE [dbo].[ReplaceQuotationItems]
     @CurrencyId INT = NULL,
     @QuotedDate DATETIME = NULL,
     @ValidUntil DATETIME = NULL,
+    @Remarks NVARCHAR(MAX) = NULL,
     -- NumericValue1 = ActivityId, NumericValue2 = ActivityGroupId, NumericValue3 = AlternativePartId, NumericValue4 = Quantity, NumericValue5 = CurrencyId, NumericValue6 = MinimumQty, NumericValue7 = ActivityTypeId
     -- BitValue1 = IsAlternativePart
     -- TextValue1 = DsnNo, TextValue2 = PartNo, TextValue3 = PartDescription, TextValue4 = Condition, TextValue5 = LeadTime (days), TextValue6 = Unit
     -- TextValue7 = JSON {"SerialNo","TSN","TSO","CSN","CSO"}
+    -- NumericValue8 = row number matching @AdditionalInfo.RowNumber
+    -- TextValue8 = Remarks, TextValue9 = ARC, TextValue10 = Tags
     -- DecimalValue1 = UnitPrice, DecimalValue2 = TotalPrice
-    @Items [dbo].[DefaultGenericTableType] READONLY
+    @Items [dbo].[DefaultGenericTableType] READONLY,
+    -- RowNumber matches Items.NumericValue8. Value = AdditionalInfo.
+    @AdditionalInfo [dbo].[LongTextListType] READONLY
 )
 AS
 BEGIN
@@ -32,6 +37,7 @@ BEGIN
             SupplierReference = NULLIF(LTRIM(RTRIM(@SupplierReference)), N''),
             QuotedDate = @QuotedDate,
             ValidUntil = @ValidUntil,
+            Remarks = NULLIF(LTRIM(RTRIM(@Remarks)), N''),
             ModifiedAt = GETDATE()
         WHERE Id = @Id
           AND IsDeleted = 0;
@@ -176,7 +182,11 @@ BEGIN
             MinimumQty,
             UnitId,
             ConditionId,
-            ActivityTypeId
+            ActivityTypeId,
+            Remarks,
+            ARC,
+            Tags,
+            AdditionalInfo
         )
         SELECT
             @Id,
@@ -205,8 +215,13 @@ BEGIN
             CASE WHEN I.NumericValue6 > 0 THEN I.NumericValue6 ELSE NULL END,
             UnitMatch.Id,
             ConditionMatch.Id,
-            TypeMatch.Id
+            TypeMatch.Id,
+            NULLIF(LTRIM(RTRIM(I.TextValue8)), N''),
+            NULLIF(LTRIM(RTRIM(I.TextValue9)), N''),
+            NULLIF(LTRIM(RTRIM(I.TextValue10)), N''),
+            NULLIF(LTRIM(RTRIM(Extra.Value)), N'')
         FROM @Items AS I
+        LEFT JOIN @AdditionalInfo AS Extra ON Extra.RowNumber = I.NumericValue8
         CROSS APPLY (
             SELECT
                 CurrencyId = COALESCE(Active.Id, @ResolvedCurrencyId, @BaseCurrencyId),

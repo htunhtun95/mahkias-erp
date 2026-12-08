@@ -10,7 +10,7 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
 
         public string Description { get; set; }
 
-        public int FiscalYear { get; set; }
+        public int? FiscalYear { get; set; }
         public DateTime? Deadline { get; set; }
 
         public int ProjectStatusId { get; set; }

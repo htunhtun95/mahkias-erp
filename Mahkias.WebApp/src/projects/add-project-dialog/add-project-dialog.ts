@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, viewChild } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
 import { blockEnterSubmit } from '../../core/block-enter-submit';
@@ -35,6 +35,7 @@ export class AddProjectDialog {
   form = this.fb.group({
     name: [this.data?.project?.name ?? '', requiredText],
     reference: [this.data?.project?.reference ?? ''],
+    fiscalYear: [this.data?.project?.fiscalYear == null ? '' : String(this.data.project.fiscalYear), fiscalYearValidator],
     description: [this.data?.project?.description ?? ''],
     deadline: [dateInputValue(this.data?.project?.deadline)],
   });
@@ -46,6 +47,11 @@ export class AddProjectDialog {
   get nameInvalid() {
     const name = this.form.controls.name;
     return name.invalid && (name.touched || name.dirty);
+  }
+
+  get fiscalYearInvalid() {
+    const fiscalYear = this.form.controls.fiscalYear;
+    return fiscalYear.invalid && (fiscalYear.touched || fiscalYear.dirty);
   }
 
   cancel() {
@@ -77,6 +83,7 @@ export class AddProjectDialog {
       reference: value.reference?.trim() ?? '',
       description: value.description?.trim() ?? '',
       deadline: value.deadline || null,
+      fiscalYear: fiscalYearOrNull(value.fiscalYear),
     };
     this.dialogRef.disableClose = true;
     const request = this.isEdit
@@ -102,4 +109,24 @@ export class AddProjectDialog {
     const message = typeof err.error === 'string' ? err.error : err.error?.message;
     return err.status === 400 && String(message ?? '').toLowerCase().includes('reference');
   }
+}
+
+function fiscalYearValidator(control: AbstractControl): ValidationErrors | null {
+  return fiscalYearOrNull(control.value) == null && String(control.value ?? '').trim()
+    ? { fiscalYear: true }
+    : null;
+}
+
+function fiscalYearOrNull(value: unknown): number | null {
+  const text = String(value ?? '').trim();
+  if (!text) {
+    return null;
+  }
+  if (!/^\d{1,4}$/.test(text)) {
+    return null;
+  }
+  const year = Number(text);
+  const twoDigit = text.length <= 2 && year >= 0 && year <= 99;
+  const fourDigit = text.length === 4 && year >= 1000 && year <= 9999;
+  return twoDigit || fourDigit ? year : null;
 }

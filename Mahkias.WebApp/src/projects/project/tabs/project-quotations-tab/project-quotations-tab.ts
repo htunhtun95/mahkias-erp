@@ -16,18 +16,21 @@ import { QuotationSync } from '../../../quotation-sync';
 import { formatMoney } from '../../../money-format';
 import { leadTimeLabel, leadTimeText } from '../../../lead-time';
 import { pricedQuantity, quotationQuantity, quotationValidity } from '../../../quotation-terms';
+import { MarkdownViewComponent } from '../../../markdown-view/markdown-view';
+import { formatTags } from '../../../quotation-tags';
 import { usageDetails } from '../../../usage-fields';
 
 @Component({
   selector: 'app-project-quotations-tab',
   standalone: true,
-  imports: [MaterialModule, RouterModule],
+  imports: [MaterialModule, RouterModule, MarkdownViewComponent],
   templateUrl: './project-quotations-tab.html',
   styleUrl: './project-quotations-tab.css',
 })
 export class ProjectQuotationsTabComponent implements OnChanges, OnDestroy {
   readonly leadTimeLabel = leadTimeLabel;
   readonly usageDetails = usageDetails;
+  readonly formatTags = formatTags;
   private api = inject(ProjectApiService);
   private dialog = inject(MatDialog);
   private snackBar = inject(MatSnackBar);

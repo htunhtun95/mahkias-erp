@@ -132,6 +132,15 @@ h1 {
   color: #5f6368;
 }
 
+.facts .remarks {
+  grid-column: 1 / -1;
+}
+
+.facts .remarks strong {
+  font-weight: 400;
+  white-space: pre-wrap;
+}
+
 .facts strong a {
   color: #1a73e8;
   font-weight: 500;
@@ -189,12 +198,13 @@ h2 {
   font-size: 13px;
 }
 
-.line-row > span {
+.line-row > span,
+.line-row > .description {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.line-row > span.description {
+.line-row > .description {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -205,6 +215,8 @@ h2 {
   color: #5f6368;
   font-size: 12px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .usage-key {

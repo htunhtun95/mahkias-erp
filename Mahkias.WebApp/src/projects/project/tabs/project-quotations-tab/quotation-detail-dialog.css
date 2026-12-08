@@ -160,6 +160,19 @@ h2 {
   font-weight: 500;
 }
 
+.facts strong.muted {
+  color: #5f6368;
+}
+
+.facts .remarks {
+  grid-column: 1 / -1;
+}
+
+.facts .remarks strong {
+  font-weight: 400;
+  white-space: pre-wrap;
+}
+
 .facts em {
   margin-left: 6px;
   font-style: normal;
@@ -191,13 +204,14 @@ section {
   font-size: 13px;
 }
 
-.line-row > span {
+.line-row > span,
+.line-row > .description {
   min-width: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
 
-.line-row > span.description {
+.line-row > .description {
   display: flex;
   flex-direction: column;
   align-items: flex-start;

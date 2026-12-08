@@ -106,6 +106,10 @@
       }
       <app-quotation-date-field label="Quoted Date" [(ngModel)]="quotedDate" name="quotedDate" [disabled]="isSaving"></app-quotation-date-field>
       <app-quotation-date-field label="Valid Until" [(ngModel)]="validUntil" name="validUntil" [disabled]="isSaving" [externalError]="dateOrderError"></app-quotation-date-field>
+      <label class="remarks">
+        <span>Remarks</span>
+        <textarea #remarksBox rows="1" [attr.disabled]="isSaving ? '' : null" [(ngModel)]="remarks" (input)="resizeRemarks()" name="remarks" autocomplete="off"></textarea>
+      </label>
     </div>
     <div class="sheet-filters">
     <label class="row-search">

@@ -10,4 +10,11 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
 
         public bool IsDefault { get; set; }
     }
+
+    public class TagTypeResult
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; }
+    }
 }

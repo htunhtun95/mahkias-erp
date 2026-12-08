@@ -21,7 +21,7 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
 
         public DateTime? ModifiedAt { get; set; }
 
-        public int FiscalYear { get; set; }
+        public int? FiscalYear { get; set; }
 
         public int ProjectStatusId { get; set; }
 

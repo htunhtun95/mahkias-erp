@@ -5,7 +5,8 @@ CREATE PROCEDURE [dbo].[UpdateProject]
     @Name NVARCHAR(250),
     @Reference NVARCHAR(100),
     @Description NVARCHAR(MAX),
-    @Deadline DATETIME2 = NULL
+    @Deadline DATETIME2 = NULL,
+    @FiscalYear INT = NULL
 )
 AS
 BEGIN
@@ -38,6 +39,7 @@ BEGIN
         Reference = @Ref,
         Description = @Description,
         Deadline = @Deadline,
+        FiscalYear = @FiscalYear,
         ModifiedAt = GETDATE()
     WHERE Id = @Id
       AND IsDeleted = 0;

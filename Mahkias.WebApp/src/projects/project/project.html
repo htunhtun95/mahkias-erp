@@ -33,8 +33,18 @@
             <span class="reference-pill">{{ project.reference }}</span>
           }
         </div>
-        @if (hasDeadline) {
-          <p class="deadline">Deadline <strong>{{ deadlineText }}</strong></p>
+        @if (hasFiscalYear || hasDeadline) {
+          <p class="deadline">
+            @if (hasFiscalYear) {
+              Fiscal Year <strong>{{ project.fiscalYear }}</strong>
+            }
+            @if (hasFiscalYear && hasDeadline) {
+              <span class="meta-sep">·</span>
+            }
+            @if (hasDeadline) {
+              Deadline <strong>{{ deadlineText }}</strong>
+            }
+          </p>
         }
         @if (project.description) {
           <p class="summary">{{ project.description }}</p>

@@ -9,6 +9,8 @@ export function usageDetails(source: {
   tso?: string | null;
   csn?: string | null;
   cso?: string | null;
+  remarks?: string | null;
+  arc?: string | null;
 } | null | undefined): UsageField[] {
   return [
     { label: 'SerialNo', value: source?.serialNo },
@@ -16,6 +18,8 @@ export function usageDetails(source: {
     { label: 'TSO', value: source?.tso },
     { label: 'CSN', value: source?.csn },
     { label: 'CSO', value: source?.cso },
+    { label: 'Remarks', value: source?.remarks },
+    { label: 'ARC', value: source?.arc },
   ]
     .map((field) => ({ label: field.label, value: (field.value ?? '').trim() }))
     .filter((field) => field.value.length > 0);

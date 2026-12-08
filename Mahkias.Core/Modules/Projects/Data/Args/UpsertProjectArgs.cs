@@ -8,7 +8,7 @@ namespace Mahkias.Core.Modules.Projects.Data.Args
 
         public string Description { get; set; }
 
-        public int FiscalYear { get; set; }
+        public int? FiscalYear { get; set; }
 
         public int? ProjectStatusId { get; set; }
         public int? ProjectTypeId { get; set; }

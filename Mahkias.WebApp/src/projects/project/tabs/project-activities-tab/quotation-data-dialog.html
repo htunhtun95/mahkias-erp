@@ -72,12 +72,19 @@
                   <span class="alt-badge" title="Alternative part">Alt</span>
                 }
               </span>
-              <span class="description">
+              <div class="description">
                 <span class="description-main">{{ row.link?.description || '—' }}</span>
                 @for (detail of currentUsage(row.link); track detail.label) {
                   <span class="usage-line"><span class="usage-key">{{ detail.label }}:</span>{{ detail.value }}</span>
                 }
-              </span>
+                @if (formatTags(row.link?.tags)) {
+                  <span class="usage-line"><span class="usage-key">Tags:</span> {{ formatTags(row.link?.tags) }}</span>
+                }
+                @if (row.link?.additionalInfo?.trim()) {
+                  <span class="usage-key">Additional info</span>
+                  <app-markdown [text]="row.link?.additionalInfo" />
+                }
+              </div>
               <span>{{ leadTimeLabel(row.link?.leadTime) }}</span>
               <span class="qty-stack">
                 @if (qtyText(row.link?.quantity, row.link?.unit, row.link?.minimumQty); as shown) {

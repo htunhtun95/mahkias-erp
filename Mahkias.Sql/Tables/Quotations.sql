@@ -15,6 +15,7 @@ CREATE TABLE [projects].[Quotations]
     [DeletedBy] NVARCHAR(100) NULL,
     [QuotedDate] DATETIME NULL,
     [ValidUntil] DATETIME NULL,
+    [Remarks] NVARCHAR(MAX) NULL,
     CONSTRAINT [PK_Quotations] PRIMARY KEY CLUSTERED ([Id] ASC),
     CONSTRAINT [FK_Quotations_Suppliers] FOREIGN KEY ([SupplierId]) REFERENCES [projects].[Suppliers] ([Id]),
     CONSTRAINT [FK_Quotations_Currencies] FOREIGN KEY ([CurrencyId]) REFERENCES [dbo].[Currencies] ([Id])

@@ -163,7 +163,8 @@ h3 {
   min-width: 1380px;
 }
 
-.quote-line > span {
+.quote-line > span,
+.quote-line > .description {
   min-width: 0;
   overflow-wrap: anywhere;
 }

@@ -39,6 +39,14 @@ namespace Mahkias.Core.Modules.Projects.Data.Args
 
         public string CSO { get; set; }
 
+        public string Remarks { get; set; }
+
+        public string ARC { get; set; }
+
+        public string Tags { get; set; }
+
+        public string AdditionalInfo { get; set; }
+
         public string Unit { get; set; }
 
         public int? LeadTime { get; set; }
@@ -78,6 +86,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Args
         public DateTime? QuotedDate { get; set; }
 
         public DateTime? ValidUntil { get; set; }
+
+        public string Remarks { get; set; }
 
         public IReadOnlyList<int> ProjectIds { get; set; }
 

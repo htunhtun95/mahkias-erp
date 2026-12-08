@@ -180,14 +180,50 @@ h2 {
 
 .header-fields {
   position: relative;
-  z-index: 20;
+  z-index: 4;
   display: grid;
   grid-template-columns: minmax(160px, 0.9fr) minmax(180px, 1fr) minmax(220px, 1.4fr);
+  align-items: flex-start;
   gap: var(--form-row-gap) 12px;
+  overflow: visible;
 }
 
 .header-fields.creating-supplier {
   grid-template-columns: minmax(150px, 0.8fr) minmax(160px, 0.9fr) minmax(280px, 1.8fr);
+}
+
+.header-fields .remarks {
+  position: relative;
+  z-index: 0;
+}
+
+.header-fields textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  max-height: 160px;
+  padding: 7px 10px;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  background: #fff;
+  color: #202124;
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  resize: none;
+  overflow-x: hidden;
+  overflow-y: hidden;
+}
+
+.header-fields textarea:hover:not(:focus) {
+  border-color: var(--field-border-hover);
+}
+
+.header-fields textarea:focus {
+  border-color: var(--field-focus);
+  box-shadow: var(--field-focus-ring);
+  outline: none;
 }
 
 .header-fields input[readonly]::placeholder {
@@ -234,7 +270,7 @@ label.invalid input:focus {
 
 .supplier-field {
   position: relative;
-  z-index: 2;
+  z-index: 5;
 }
 
 .supplier-control {

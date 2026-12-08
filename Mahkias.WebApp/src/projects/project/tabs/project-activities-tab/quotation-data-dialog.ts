@@ -10,6 +10,8 @@ import { formatMoney } from '../../../money-format';
 import { leadTimeLabel, leadTimeText } from '../../../lead-time';
 import { pricedQuantity, quotationQuantity, quotationValidity } from '../../../quotation-terms';
 import { PurchaseOrderDialogComponent, PurchaseOrderPresetLine } from '../../../purchase-order-dialog/purchase-order-dialog';
+import { MarkdownViewComponent } from '../../../markdown-view/markdown-view';
+import { formatTags } from '../../../quotation-tags';
 import { PurchaseOrderSync } from '../../../purchase-order-sync';
 
 export type QuotationViewKind = 'item' | 'group' | 'quotes';
@@ -46,12 +48,13 @@ export interface QuotationDataState {
 @Component({
   selector: 'app-quotation-data-dialog',
   standalone: true,
-  imports: [RouterModule, MaterialModule],
+  imports: [RouterModule, MaterialModule, MarkdownViewComponent],
   templateUrl: './quotation-data-dialog.html',
   styleUrl: './quotation-data-dialog.css',
 })
 export class QuotationDataDialog {
   readonly leadTimeLabel = leadTimeLabel;
+  readonly formatTags = formatTags;
   private dialogRef = inject(MatDialogRef<QuotationDataDialog>);
   private router = inject(Router);
   private dialog = inject(MatDialog);
@@ -357,13 +360,15 @@ export class QuotationDataDialog {
     };
   }
 
-  usageLines(source?: { serialNo?: string | null; tsn?: string | null; tso?: string | null; csn?: string | null; cso?: string | null } | null) {
+  usageLines(source?: { serialNo?: string | null; tsn?: string | null; tso?: string | null; csn?: string | null; cso?: string | null; remarks?: string | null; arc?: string | null } | null) {
     return [
       { label: 'SerialNo', value: source?.serialNo },
       { label: 'TSN', value: source?.tsn },
       { label: 'TSO', value: source?.tso },
       { label: 'CSN', value: source?.csn },
       { label: 'CSO', value: source?.cso },
+      { label: 'Remarks', value: source?.remarks },
+      { label: 'ARC', value: source?.arc },
     ]
       .map((field) => ({ label: field.label, value: (field.value ?? '').trim() }))
       .filter((field) => field.value.length > 0);
@@ -376,6 +381,8 @@ export class QuotationDataDialog {
       tso: link?.tso || this.data.tso,
       csn: link?.csn || this.data.csn,
       cso: link?.cso || this.data.cso,
+      remarks: link?.remarks,
+      arc: link?.arc,
     });
   }
 

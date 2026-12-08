@@ -124,6 +124,10 @@ export class ProjectsComponent implements OnInit {
     return formatDeadline(project.deadline);
   }
 
+  fiscalYearText(project: Project) {
+    return project.fiscalYear == null ? '—' : String(project.fiscalYear);
+  }
+
   get isDeleting() {
     return this.deletingId != null;
   }

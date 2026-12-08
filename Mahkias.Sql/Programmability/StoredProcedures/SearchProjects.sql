@@ -28,7 +28,10 @@ BEGIN
     IF @SortColumn IN (N'code', N'reference')
         SET @SortColumn = N'reference';
 
-    IF @SortColumn NOT IN (N'name', N'reference', N'createdat', N'modifiedat', N'deadline')
+    IF @SortColumn IN (N'year', N'fiscalyear')
+        SET @SortColumn = N'fiscalyear';
+
+    IF @SortColumn NOT IN (N'name', N'reference', N'createdat', N'modifiedat', N'deadline', N'fiscalyear')
         SET @SortColumn = N'createdat';
 
     SELECT
@@ -38,7 +41,8 @@ BEGIN
         P.Description,
         P.CreatedAt,
         P.ModifiedAt,
-        P.Deadline
+        P.Deadline,
+        P.FiscalYear
     FROM projects.Projects AS P
     WHERE P.IsDeleted = 0
       AND (
@@ -46,6 +50,7 @@ BEGIN
         OR CHARINDEX(LOWER(@Term), LOWER(P.Name)) > 0
         OR CHARINDEX(LOWER(@Term), LOWER(ISNULL(P.Reference, N''))) > 0
         OR CHARINDEX(LOWER(@Term), LOWER(ISNULL(P.Description, N''))) > 0
+        OR CHARINDEX(LOWER(@Term), LOWER(ISNULL(CONVERT(NVARCHAR(10), P.FiscalYear), N''))) > 0
       )
     ORDER BY
         CASE WHEN @SortDesc = 0 AND @SortColumn = N'name' THEN P.Name END ASC,
@@ -58,6 +63,8 @@ BEGIN
         CASE WHEN @SortDesc = 1 AND @SortColumn = N'modifiedat' THEN P.ModifiedAt END DESC,
         CASE WHEN @SortDesc = 0 AND @SortColumn = N'deadline' THEN P.Deadline END ASC,
         CASE WHEN @SortDesc = 1 AND @SortColumn = N'deadline' THEN P.Deadline END DESC,
+        CASE WHEN @SortDesc = 0 AND @SortColumn = N'fiscalyear' THEN P.FiscalYear END ASC,
+        CASE WHEN @SortDesc = 1 AND @SortColumn = N'fiscalyear' THEN P.FiscalYear END DESC,
         P.Id DESC
     OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
 
@@ -69,5 +76,6 @@ BEGIN
         OR CHARINDEX(LOWER(@Term), LOWER(P.Name)) > 0
         OR CHARINDEX(LOWER(@Term), LOWER(ISNULL(P.Reference, N''))) > 0
         OR CHARINDEX(LOWER(@Term), LOWER(ISNULL(P.Description, N''))) > 0
+        OR CHARINDEX(LOWER(@Term), LOWER(ISNULL(CONVERT(NVARCHAR(10), P.FiscalYear), N''))) > 0
       );
 END

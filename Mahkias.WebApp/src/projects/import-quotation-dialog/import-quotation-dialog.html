@@ -97,6 +97,10 @@
     <div class="header-dates" [class.creating-supplier]="creatingSupplier && !isVerifyStep">
       <app-quotation-date-field label="Quoted Date" [(ngModel)]="quotedDate" name="quotedDate" [disabled]="busy"></app-quotation-date-field>
       <app-quotation-date-field label="Valid Until" [(ngModel)]="validUntil" name="validUntil" [disabled]="busy" [externalError]="dateOrderError"></app-quotation-date-field>
+      <label class="remarks">
+        <span>Remarks</span>
+        <textarea rows="2" [attr.disabled]="busy ? '' : null" [(ngModel)]="remarks" name="remarks" autocomplete="off"></textarea>
+      </label>
     </div>
     @if (!isVerifyStep) {
     @if (hasProject) {

@@ -21,6 +21,7 @@ import { QuotationDateFieldComponent } from '../quotation-date-field/quotation-d
 import { LookupComboboxComponent } from '../lookup-combobox/lookup-combobox';
 import { LookupValue, canonicalCondition, canonicalUnit } from '../quotation-lookups';
 import { formatMoney } from '../money-format';
+import { formatTags } from '../quotation-tags';
 import { QuotationChargeRow, QuotationChargesComponent, quotationChargeTotal, readQuotationCharges } from '../quotation-charges/quotation-charges';
 
 interface ImportLine {
@@ -38,6 +39,10 @@ interface ImportLine {
   tso: string;
   csn: string;
   cso: string;
+  remarks: string;
+  arc: string;
+  tags: string;
+  additionalInfo: string;
   usageEdited: boolean;
   unitPrice: string;
   quantity: string;
@@ -65,6 +70,10 @@ interface QuoteMapping {
   tsoColumn: string;
   csnColumn: string;
   csoColumn: string;
+  remarksColumn: string;
+  arcColumn: string;
+  tagsColumn: string;
+  additionalInfoColumn: string;
   quotedDateColumn: string;
   validUntilColumn: string;
   unitPriceColumn: string;
@@ -138,6 +147,7 @@ export class ImportQuotationDialogComponent {
   lineSubmitted = false;
   quotedDate = '';
   validUntil = '';
+  remarks = '';
   charges: QuotationChargeRow[] = [];
   error = '';
   private checkToken = 0;
@@ -161,6 +171,10 @@ export class ImportQuotationDialogComponent {
     { key: 'tsoColumn', def: '', label: 'TSO', required: false },
     { key: 'csnColumn', def: '', label: 'CSN', required: false },
     { key: 'csoColumn', def: '', label: 'CSO', required: false },
+    { key: 'remarksColumn', def: '', label: 'Remarks', required: false },
+    { key: 'arcColumn', def: '', label: 'ARC', required: false },
+    { key: 'tagsColumn', def: '', label: 'Tags', required: false },
+    { key: 'additionalInfoColumn', def: '', label: 'Additional info', required: false },
   ];
 
   constructor() {
@@ -389,6 +403,10 @@ export class ImportQuotationDialogComponent {
         tso: line.tso,
         csn: line.csn,
         cso: line.cso,
+        remarks: line.remarks,
+        arc: line.arc,
+        tags: line.tags,
+        additionalInfo: line.additionalInfo,
       },
     }).afterClosed().subscribe((result) => {
       if (!result) {
@@ -400,6 +418,10 @@ export class ImportQuotationDialogComponent {
       line.tso = result.tso;
       line.csn = result.csn;
       line.cso = result.cso;
+      line.remarks = result.remarks;
+      line.arc = result.arc;
+      line.tags = result.tags;
+      line.additionalInfo = result.additionalInfo;
       line.usageEdited = true;
       this.onMinimum(line);
     });
@@ -554,6 +576,10 @@ export class ImportQuotationDialogComponent {
           tsoColumn: mapping.suggested.tso ?? '',
           csnColumn: mapping.suggested.csn ?? '',
           csoColumn: mapping.suggested.cso ?? '',
+          remarksColumn: mapping.suggested.remarks ?? '',
+          arcColumn: mapping.suggested.arc ?? '',
+          tagsColumn: mapping.suggested.tags ?? '',
+          additionalInfoColumn: mapping.suggested.additionalInfo ?? '',
           unitPriceColumn: mapping.suggested.unitPrice ?? '',
           quantityColumn: mapping.suggested.quantity ?? '',
           totalPriceColumn: mapping.suggested.totalPrice ?? '',
@@ -749,6 +775,7 @@ export class ImportQuotationDialogComponent {
             currencyId: this.currencyId,
             quotedDate: this.quotedDate || null,
             validUntil: this.validUntil || null,
+            remarks: this.remarks.trim(),
             items,
             charges: charges.charges,
           };
@@ -879,7 +906,7 @@ export class ImportQuotationDialogComponent {
   private lineSearchText(line: ImportLine): string {
     const currency = this.currencies.find((item) => item.id === line.currencyId);
     const activityType = this.activityTypes.find((type) => type.id === line.activityTypeId)?.name;
-    return [line.dsnNo, line.partNo, line.description, line.condition, activityType, line.unit, line.leadTime, line.quantity, line.unitPrice, line.totalPrice, currency?.code, currency?.symbol]
+    return [line.dsnNo, line.partNo, line.description, line.condition, activityType, line.unit, line.leadTime, line.quantity, line.unitPrice, line.totalPrice, currency?.code, currency?.symbol, formatTags(line.tags)]
       .filter((value) => !!value)
       .join(' ')
       .toLowerCase();
@@ -900,6 +927,10 @@ export class ImportQuotationDialogComponent {
     tso?: string | null;
     csn?: string | null;
     cso?: string | null;
+    remarks?: string | null;
+    arc?: string | null;
+    tags?: string | null;
+    additionalInfo?: string | null;
     unitPrice?: number | null;
     quantity?: number | null;
     totalPrice?: number | null;
@@ -927,6 +958,10 @@ export class ImportQuotationDialogComponent {
       tso: source.tso ?? '',
       csn: source.csn ?? '',
       cso: source.cso ?? '',
+      remarks: source.remarks ?? '',
+      arc: source.arc ?? '',
+      tags: source.tags ?? '',
+      additionalInfo: source.additionalInfo ?? '',
       usageEdited: false,
       unitPrice: unitText,
       quantity: String(source.quantity ?? 1),
@@ -985,6 +1020,10 @@ export class ImportQuotationDialogComponent {
         tso: this.optionalText(line.tso),
         csn: this.optionalText(line.csn),
         cso: this.optionalText(line.cso),
+        remarks: this.optionalText(line.remarks),
+        arc: this.optionalText(line.arc),
+        tags: this.optionalText(line.tags),
+        additionalInfo: this.optionalText(line.additionalInfo),
         unit: line.unit.trim(),
         leadTime: leadTimeDays(line.leadTime),
         minimumQty: this.optionalQuantity(line.minimumQty),
@@ -1075,6 +1114,10 @@ export class ImportQuotationDialogComponent {
       tsoColumn: '',
       csnColumn: '',
       csoColumn: '',
+      remarksColumn: '',
+      arcColumn: '',
+      tagsColumn: '',
+      additionalInfoColumn: '',
       quotedDateColumn: '',
       validUntilColumn: '',
       unitPriceColumn: '',

@@ -52,6 +52,10 @@ interface QuoteRow {
   tso: string;
   csn: string;
   cso: string;
+  remarks: string;
+  arc: string;
+  tags: string;
+  additionalInfo: string;
   usageOwned: boolean;
   usageEdited: {
     serialNo: boolean;
@@ -95,6 +99,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   @ViewChildren(QuotationDateFieldComponent) private dateFields?: QueryList<QuotationDateFieldComponent>;
   @ViewChild('library') private library?: DocumentManagerComponent;
   @ViewChild('quoteSheet') private quoteSheet?: ElementRef<HTMLTableElement>;
+  @ViewChild('remarksBox') private remarksBox?: ElementRef<HTMLTextAreaElement>;
 
   private api = inject(ProjectApiService);
   private dialog = inject(MatDialog);
@@ -128,6 +133,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   supplierQuotationRef = this.data.quotation?.supplierReference ?? '';
   quotedDate = dateInputValue(this.data.quotation?.quotedDate);
   validUntil = dateInputValue(this.data.quotation?.validUntil);
+  remarks = this.data.quotation?.remarks ?? '';
   supplierQuery = this.data.quotation?.supplierName ?? '';
   supplierId: number | null = this.data.quotation?.supplierId ?? null;
   charges: QuotationChargeRow[] = (this.data.quotation?.charges ?? []).map((charge) => ({
@@ -147,12 +153,17 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   isSaving = false;
   error = '';
   private prepareTimer?: ReturnType<typeof setTimeout>;
+  private remarksFrame = 0;
+  private readonly remarksMinHeight = 36;
+  private readonly remarksMaxHeight = 160;
   private readonly minColumnWidth = 48;
   columnsResized = false;
   resizedWidths: number[] = [];
   private resizeDrag: { index: number; startX: number; startWidth: number } | null = null;
 
   ngAfterViewInit() {
+    this.resizeRemarks();
+    this.remarksFrame = requestAnimationFrame(() => this.resizeRemarks());
     if (!this.preparing) {
       return;
     }
@@ -166,7 +177,27 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
 
   ngOnDestroy() {
     clearTimeout(this.prepareTimer);
+    cancelAnimationFrame(this.remarksFrame);
     this.endColumnResize();
+  }
+
+  resizeRemarks() {
+    const field = this.remarksBox?.nativeElement;
+    if (!field) {
+      return;
+    }
+
+    field.style.height = 'auto';
+    field.style.maxHeight = 'none';
+    field.style.overflowY = 'hidden';
+    const needed = field.scrollHeight;
+    const next = Math.min(Math.max(needed, this.remarksMinHeight), this.remarksMaxHeight);
+    field.style.maxHeight = '';
+    field.style.height = `${next}px`;
+    if (next < this.remarksMaxHeight && field.scrollHeight > field.clientHeight) {
+      field.style.height = `${Math.min(next + field.scrollHeight - field.clientHeight, this.remarksMaxHeight)}px`;
+    }
+    field.style.overflowY = needed > this.remarksMaxHeight ? 'auto' : 'hidden';
   }
 
   resizedTableWidth(): number | null {
@@ -508,6 +539,10 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
         tso: row.tso,
         csn: row.csn,
         cso: row.cso,
+        remarks: row.remarks,
+        arc: row.arc,
+        tags: row.tags,
+        additionalInfo: row.additionalInfo,
         currencyId: row.currencyId ?? this.currencyId,
         currencies: this.currencies.map((currency) => ({ id: currency.id, code: currency.code })),
       } satisfies QuotationItemDetails,
@@ -525,6 +560,10 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       row.tso = result.tso;
       row.csn = result.csn;
       row.cso = result.cso;
+      row.remarks = result.remarks;
+      row.arc = result.arc;
+      row.tags = result.tags;
+      row.additionalInfo = result.additionalInfo;
       row.usageEdited = { serialNo: true, tsn: true, tso: true, csn: true, cso: true };
       this.onMinimum(row);
     });
@@ -858,6 +897,10 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       tso: row.tso.trim(),
       csn: row.csn.trim(),
       cso: row.cso.trim(),
+      remarks: row.remarks.trim(),
+      arc: row.arc.trim(),
+      tags: row.tags.trim(),
+      additionalInfo: row.additionalInfo.trim(),
       unit: row.unitCode.trim(),
       leadTime: leadTimeDays(row.leadTime),
       minimumQty: this.optionalQuantity(row.minimumQty),
@@ -883,6 +926,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
             currencyId: this.currencyId,
             quotedDate: this.quotedDate || null,
             validUntil: this.validUntil || null,
+            remarks: this.remarks.trim(),
             items,
             charges: charges.charges,
           };
@@ -1132,6 +1176,10 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       tso: item ? (item.tso ?? '').trim() : (activity.tso ?? '').trim(),
       csn: item ? (item.csn ?? '').trim() : (activity.csn ?? '').trim(),
       cso: item ? (item.cso ?? '').trim() : (activity.cso ?? '').trim(),
+      remarks: (item?.remarks ?? '').trim(),
+      arc: (item?.arc ?? '').trim(),
+      tags: (item?.tags ?? '').trim(),
+      additionalInfo: (item?.additionalInfo ?? '').trim(),
       usageOwned: item != null,
       usageEdited: { serialNo: false, tsn: false, tso: false, csn: false, cso: false },
       unitCode: item ? (item.unit?.trim() || '') : this.lookupOrDefault(activity.unit, 'unit'),
@@ -1172,6 +1220,10 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       tso: (item.tso ?? '').trim(),
       csn: (item.csn ?? '').trim(),
       cso: (item.cso ?? '').trim(),
+      remarks: (item.remarks ?? '').trim(),
+      arc: (item.arc ?? '').trim(),
+      tags: (item.tags ?? '').trim(),
+      additionalInfo: (item.additionalInfo ?? '').trim(),
       usageOwned: true,
       usageEdited: { serialNo: false, tsn: false, tso: false, csn: false, cso: false },
       unitCode: item.unit?.trim() || '',
@@ -1202,6 +1254,10 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       tso: '',
       csn: '',
       cso: '',
+      remarks: '',
+      arc: '',
+      tags: '',
+      additionalInfo: '',
       usageOwned: false,
       usageEdited: { serialNo: false, tsn: false, tso: false, csn: false, cso: false },
       unitCode: this.lookupOrDefault('', 'unit'),
