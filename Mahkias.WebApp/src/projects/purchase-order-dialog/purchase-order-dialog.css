@@ -599,7 +599,12 @@ table.sheet td.quote {
 }
 
 .dsn-field > input {
+  height: 100%;
+  min-height: 44px;
   padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 26px;
 }
 
 .dsn-warning {

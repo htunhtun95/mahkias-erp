@@ -159,15 +159,7 @@
                         <mat-icon>warning</mat-icon>
                       }
                     </span>
-                    <app-activity-suggest
-                      [value]="row.dsnNo"
-                      [activities]="data.activities"
-                      ariaLabel="DSN No"
-                      [disabled]="saving"
-                      (valueChange)="setDsn(row, $event); touch(row, 'dsn')"
-                      (blurred)="touch(row, 'dsn')"
-                      (picked)="chooseActivity(row, $event)"
-                    />
+                    <input [attr.disabled]="saving ? '' : null" [ngModel]="row.dsnNo" (ngModelChange)="setDsn(row, $event); touch(row, 'dsn')" (blur)="touch(row, 'dsn')" [name]="'dsn' + row.key" autocomplete="off" aria-label="DSN No" />
                   </span>
                 </td>
                 <td class="cell part" [class.invalid]="invalid(row, 'part') && interacted(row, 'part')">

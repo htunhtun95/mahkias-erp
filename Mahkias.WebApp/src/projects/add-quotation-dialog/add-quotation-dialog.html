@@ -119,7 +119,7 @@
     <label class="row-search type-filter" [class.invalid]="awaitingQuotationType && submitted">
       <span>Quotation type@if (linkedProjectId && distinctProjectTypeIds().length) {<span class="req" aria-hidden="true">*</span>}</span>
       <select [disabled]="locked" [ngModel]="quotationTypeId" (ngModelChange)="onQuotationType($event)" name="quotationTypeId">
-        <option [ngValue]="null"></option>
+        <option [ngValue]="null" disabled>Select Type</option>
         @for (type of quotationTypeChoices; track type.id) {
           <option [ngValue]="type.id">{{ type.name }}</option>
         }
@@ -175,7 +175,7 @@
           @for (row of visibleRows; track row.key) {
             <tr>
               <td class="cell dsn" [class.invalid]="invalid(row, 'dsn') && interacted(row, 'dsn')">
-                <app-activity-suggest [value]="row.dsnNo" [activities]="suggestActivities" ariaLabel="DSN No" [disabled]="locked" (valueChange)="setDsn(row, $event); touch(row, 'dsn')" (blurred)="touch(row, 'dsn')" (picked)="chooseActivity(row, $event)" />
+                <input [attr.disabled]="locked ? '' : null" [ngModel]="row.dsnNo" (ngModelChange)="setDsn(row, $event); touch(row, 'dsn')" (blur)="touch(row, 'dsn')" [name]="'dsn' + row.key" autocomplete="off" aria-label="DSN No" />
               </td>
               <td class="cell part" [class.invalid]="invalid(row, 'part') && interacted(row, 'part')" [attr.title]="partCombined(row) ? 'Enter one part number. Alternate parts are not used on quotations.' : null">
                 <app-activity-suggest [value]="row.partNo" [activities]="suggestActivities" [includeParts]="true" ariaLabel="Part No" [disabled]="locked" (valueChange)="setPart(row, $event); touch(row, 'part')" (blurred)="touch(row, 'part')" (picked)="choosePartSuggestion(row, $event)" />
