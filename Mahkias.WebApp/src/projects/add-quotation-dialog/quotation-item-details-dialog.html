@@ -45,7 +45,11 @@
       <span>ARC</span>
       <input [(ngModel)]="arc" name="arc" autocomplete="off" [readonly]="readOnly" />
     </label>
-    <div class="wide tag-field">
+    <label class="span-2">
+      <span>Location</span>
+      <input maxlength="1028" [(ngModel)]="location" name="location" autocomplete="off" [readonly]="readOnly" />
+    </label>
+    <div class="span-2 tag-field">
       <span>Tags</span>
       <app-tag-chips
         [tags]="tagChips"
@@ -54,13 +58,13 @@
         (tagsChange)="tagChips = $event"
       />
     </div>
-    <label class="wide">
+    <label class="span-2">
       <span>Remarks</span>
-      <textarea rows="3" [(ngModel)]="remarks" name="remarks" [readonly]="readOnly"></textarea>
+      <textarea #remarksBox rows="3" [(ngModel)]="remarks" (input)="resizeTextAreas()" name="remarks" [readonly]="readOnly"></textarea>
     </label>
-    <label class="wide">
+    <label class="span-2">
       <span>Additional info</span>
-      <textarea rows="4" [(ngModel)]="additionalInfo" name="additionalInfo" [readonly]="readOnly" placeholder="Markdown supported, for example **bold**, *italic*, and lists"></textarea>
+      <textarea #additionalBox rows="3" [(ngModel)]="additionalInfo" (input)="resizeTextAreas()" name="additionalInfo" [readonly]="readOnly" placeholder="Markdown supported, for example **bold**, *italic*, and lists"></textarea>
     </label>
     @if (additionalInfo.trim()) {
       <div class="wide preview">

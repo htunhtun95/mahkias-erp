@@ -367,6 +367,7 @@ export interface QuotationLine {
   cso?: string | null;
   remarks?: string | null;
   arc?: string | null;
+  location?: string | null;
   tags?: string | null;
   additionalInfo?: string | null;
   unit?: string | null;
@@ -461,6 +462,7 @@ export interface ActivityQuotationLink {
   cso?: string | null;
   remarks?: string | null;
   arc?: string | null;
+  location?: string | null;
   tags?: string | null;
   additionalInfo?: string | null;
   condition?: string | null;
@@ -495,6 +497,7 @@ export interface QuotationItemInput {
   cso?: string | null;
   remarks?: string | null;
   arc?: string | null;
+  location?: string | null;
   tags?: string | null;
   additionalInfo?: string | null;
   unit?: string | null;
@@ -554,6 +557,7 @@ export interface QuotationExcelMapping {
     arc?: string;
     tags?: string;
     additionalInfo?: string;
+    location?: string;
     quotedDate?: string;
     validUntil?: string;
     unitPrice?: string;
@@ -1376,6 +1380,7 @@ export class ProjectApiService {
       csoColumn?: string;
       remarksColumn?: string;
       arcColumn?: string;
+      locationColumn?: string;
       tagsColumn?: string;
       additionalInfoColumn?: string;
       quotedDateColumn?: string;
@@ -1418,6 +1423,7 @@ export class ProjectApiService {
     body.append('csoColumn', mapping.csoColumn ?? '');
     body.append('remarksColumn', mapping.remarksColumn ?? '');
     body.append('arcColumn', mapping.arcColumn ?? '');
+    body.append('locationColumn', mapping.locationColumn ?? '');
     body.append('tagsColumn', mapping.tagsColumn ?? '');
     body.append('additionalInfoColumn', mapping.additionalInfoColumn ?? '');
     body.append('quotedDateColumn', mapping.quotedDateColumn ?? '');

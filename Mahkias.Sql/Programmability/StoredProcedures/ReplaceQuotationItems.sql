@@ -12,7 +12,7 @@ CREATE PROCEDURE [dbo].[ReplaceQuotationItems]
     -- NumericValue1 = ActivityId, NumericValue2 = ActivityGroupId, NumericValue3 = AlternativePartId, NumericValue4 = Quantity, NumericValue5 = CurrencyId, NumericValue6 = MinimumQty, NumericValue7 = ActivityTypeId
     -- BitValue1 = IsAlternativePart
     -- TextValue1 = DsnNo, TextValue2 = PartNo, TextValue3 = PartDescription, TextValue4 = Condition, TextValue5 = LeadTime (days), TextValue6 = Unit
-    -- TextValue7 = JSON {"SerialNo","TSN","TSO","CSN","CSO"}
+    -- TextValue7 = JSON {"SerialNo","TSN","TSO","CSN","CSO","Location"}
     -- NumericValue8 = row number matching @AdditionalInfo.RowNumber, NumericValue9 = PartId
     -- TextValue8 = Remarks, TextValue9 = ARC, TextValue10 = Tags
     -- DecimalValue1 = UnitPrice, DecimalValue2 = TotalPrice
@@ -217,7 +217,8 @@ BEGIN
             Remarks,
             ARC,
             Tags,
-            AdditionalInfo
+            AdditionalInfo,
+            Location
         )
         SELECT
             @Id,
@@ -251,7 +252,8 @@ BEGIN
             NULLIF(LTRIM(RTRIM(I.TextValue8)), N''),
             NULLIF(LTRIM(RTRIM(I.TextValue9)), N''),
             NULLIF(LTRIM(RTRIM(I.TextValue10)), N''),
-            NULLIF(LTRIM(RTRIM(Extra.Value)), N'')
+            NULLIF(LTRIM(RTRIM(Extra.Value)), N''),
+            LEFT(NULLIF(LTRIM(RTRIM(JSON_VALUE(I.TextValue7, '$.Location'))), N''), 1028)
         FROM @Items AS I
         LEFT JOIN @AdditionalInfo AS Extra ON Extra.RowNumber = I.NumericValue8
         OUTER APPLY (

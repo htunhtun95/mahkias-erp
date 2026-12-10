@@ -1174,15 +1174,25 @@ textarea.cdk-textarea-autosize-measuring-firefox {
   max-width: 92vw !important;
 }
 
-.cdk-overlay-pane.quote-item-details-panel.quotation-item-details,
 .cdk-overlay-pane.quote-item-details-panel.activity-item-details {
   width: 680px !important;
+}
+
+.cdk-overlay-pane.quote-item-details-panel.quotation-item-details {
+  width: min(1160px, calc(100vw - 32px)) !important;
+  max-width: calc(100vw - 32px) !important;
 }
 
 .cdk-overlay-pane.quote-item-details-panel .mat-mdc-dialog-surface {
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
   overflow: hidden;
+}
+
+.cdk-overlay-pane.quote-item-details-panel.quotation-item-details .mat-mdc-dialog-surface {
+  max-height: min(88vh, calc(100vh - 48px));
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .cdk-overlay-pane.po-new-panel table.sheet tbody td:has(:is(input, textarea, select)),

@@ -457,6 +457,7 @@ namespace Mahkias.Api.Controllers
                     arc = Suggest(sheet.Columns, "arc"),
                     tags = Suggest(sheet.Columns, "tags", "tag", "tagtype"),
                     additionalInfo = Suggest(sheet.Columns, "additionalinfo", "additionalinformation"),
+                    location = Suggest(sheet.Columns, "location", "itemlocation", "linelocation"),
                     quotedDate = Suggest(sheet.Columns, "quoteddate", "quotedate", "quotationdate", "quotedon"),
                     validUntil = Suggest(sheet.Columns, "validuntil", "validto", "expirydate", "expiry", "validthru"),
                     unitPrice = Suggest(sheet.Columns, "unitprice", "price", "unitcost"),
@@ -567,6 +568,7 @@ namespace Mahkias.Api.Controllers
                         arc = row.ARC,
                         tags = row.Tags,
                         additionalInfo = row.AdditionalInfo,
+                        location = row.Location,
                         unitPrice = unit,
                         quantity,
                         totalPrice = total,
@@ -700,6 +702,11 @@ namespace Mahkias.Api.Controllers
                     errors.Add(new ActivityImportIssue { Row = entry.row, Field = "Unit", Message = "Unit must be 100 characters or fewer." });
                 }
 
+                if (!string.IsNullOrWhiteSpace(entry.item.Location) && entry.item.Location.Trim().Length > 1028)
+                {
+                    errors.Add(new ActivityImportIssue { Row = entry.row, Field = "Location", Message = "Location must be 1028 characters or fewer." });
+                }
+
                 if (entry.item.LeadTime is < 0)
                 {
                     errors.Add(new ActivityImportIssue { Row = entry.row, Field = "Lead Time", Message = LeadTimeDays.Message });
@@ -719,6 +726,7 @@ namespace Mahkias.Api.Controllers
                     || string.IsNullOrWhiteSpace(entry.item.PartNo)
                     || (!string.IsNullOrWhiteSpace(entry.item.Condition) && entry.item.Condition.Trim().Length > 100)
                     || (!string.IsNullOrWhiteSpace(entry.item.Unit) && entry.item.Unit.Trim().Length > 100)
+                    || (!string.IsNullOrWhiteSpace(entry.item.Location) && entry.item.Location.Trim().Length > 1028)
                     || entry.item.LeadTime is < 0
                     || entry.item.MinimumQty is < 1
                     || (entry.item.ActivityTypeId is > 0 && !activityTypeIds.Contains(entry.item.ActivityTypeId.Value)))
@@ -943,6 +951,7 @@ namespace Mahkias.Api.Controllers
                 ARC = TrimOptional(item.ARC),
                 Tags = TagJson.Normalize(item.Tags),
                 AdditionalInfo = TrimOptional(item.AdditionalInfo),
+                Location = TrimOptional(item.Location),
                 Unit = TrimOptional(item.Unit),
                 LeadTime = item.LeadTime is < 0 ? null : item.LeadTime,
                 MinimumQty = item.MinimumQty is > 0 ? item.MinimumQty : null,
@@ -1055,6 +1064,7 @@ namespace Mahkias.Api.Controllers
                         ARC = first.ARC,
                         Tags = first.Tags,
                         AdditionalInfo = first.AdditionalInfo,
+                        Location = first.Location,
                         Unit = first.Unit,
                         LeadTime = first.LeadTime,
                         MinimumQty = first.MinimumQty,

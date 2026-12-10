@@ -361,13 +361,14 @@ export class QuotationDataDialog {
     };
   }
 
-  usageLines(source?: { serialNo?: string | null; tsn?: string | null; tso?: string | null; csn?: string | null; cso?: string | null; remarks?: string | null; arc?: string | null } | null) {
+  usageLines(source?: { serialNo?: string | null; tsn?: string | null; tso?: string | null; csn?: string | null; cso?: string | null; location?: string | null; remarks?: string | null; arc?: string | null } | null) {
     return [
       { label: 'SerialNo', value: source?.serialNo },
       { label: 'TSN', value: source?.tsn },
       { label: 'TSO', value: source?.tso },
       { label: 'CSN', value: source?.csn },
       { label: 'CSO', value: source?.cso },
+      { label: 'Location', value: source?.location },
       { label: 'Remarks', value: source?.remarks },
       { label: 'ARC', value: source?.arc },
     ]
@@ -382,6 +383,7 @@ export class QuotationDataDialog {
       tso: link?.tso || this.data.tso,
       csn: link?.csn || this.data.csn,
       cso: link?.cso || this.data.cso,
+      location: link?.location,
       remarks: link?.remarks,
       arc: link?.arc,
     });

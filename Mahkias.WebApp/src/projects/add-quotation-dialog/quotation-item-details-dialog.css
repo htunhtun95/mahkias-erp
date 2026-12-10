@@ -37,8 +37,9 @@ header p {
 
 .fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--form-row-gap) 28px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: flex-start;
+  gap: var(--form-row-gap) 24px;
 }
 
 label,
@@ -69,14 +70,40 @@ textarea {
 
 textarea {
   height: auto;
-  min-height: 72px;
+  min-height: 88px;
   padding: 8px 10px;
-  resize: vertical;
+  resize: none;
+  overflow: hidden;
   line-height: 1.4;
+}
+
+.span-2 {
+  grid-column: span 2;
 }
 
 .wide {
   grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .span-2 {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .span-2,
+  .wide {
+    grid-column: 1 / -1;
+  }
 }
 
 .preview {

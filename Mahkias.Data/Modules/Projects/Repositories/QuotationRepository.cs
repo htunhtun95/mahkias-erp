@@ -471,7 +471,7 @@ SELECT I.Id, COALESCE(NULLIF(LTRIM(RTRIM(I.DsnNo)), N''), A.DSNNo) AS DsnNo,
            ELSE I.PartNo
        END AS PartNo,
        I.PartId, I.IsAlternativePart, I.PartDescription,
-       I.Condition, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, U.Name AS Unit, I.LeadTime, I.MinimumQty,
+       I.Condition, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Location, U.Name AS Unit, I.LeadTime, I.MinimumQty,
        I.UnitPrice, I.Quantity, I.TotalPrice, I.CurrencyId, C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol,
        I.ExchangeRate, I.BaseUnitPrice, I.BaseTotalPrice, I.ActivityId, A.DSNNo AS ActivityDsn, A.PartNo AS ActivityPart,
        I.ActivityTypeId, AT.Name AS ActivityType
@@ -547,6 +547,7 @@ ORDER BY SortOrder, Id;", _connection);
                             ARC = reader.ReadNullableStringValue("ARC"),
                             Tags = reader.ReadNullableStringValue("Tags"),
                             AdditionalInfo = reader.ReadNullableStringValue("AdditionalInfo"),
+                            Location = reader.ReadNullableStringValue("Location"),
                             Unit = reader.ReadStringValue("Unit"),
                             LeadTime = reader.ReadNullableIntValue("LeadTime"),
                             MinimumQty = reader.ReadNullableIntValue("MinimumQty"),
@@ -662,7 +663,7 @@ AltOnlyKeys AS (
 ProjectItems AS (
     SELECT Q.SupplierId, Q.Id AS QuotationId, I.Id AS ItemId, Q.Code AS QuotationRef, S.Name AS SupplierName,
            Q.SupplierReference AS SupplierQuotationRef, I.PartNo, I.PartDescription AS Description,
-           I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo,
+           I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Location,
            I.Condition, U.Name AS Unit, I.LeadTime, I.MinimumQty, I.Quantity, Q.QuotedDate, Q.ValidUntil,
            I.UnitPrice, I.TotalPrice,
            COALESCE(I.BaseUnitPrice, I.UnitPrice) AS BaseUnitPrice,
@@ -684,7 +685,7 @@ ProjectItems AS (
 ),
 DsnMatched AS (
     SELECT A.Id AS ActivityId, I.SupplierId, I.QuotationId, I.ItemId, I.QuotationRef, I.SupplierName, I.SupplierQuotationRef,
-           I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
+           I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Location, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
            I.UnitPrice, I.TotalPrice, I.BaseUnitPrice, I.BaseTotalPrice, I.CurrencyCode, I.CurrencySymbol, I.VersionNumber, I.IsLatest, I.RecordedAt,
            CASE WHEN AF.ActivityId IS NOT NULL THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS AlternativePart
     FROM ProjectActivities A
@@ -701,7 +702,7 @@ DsnMatched AS (
 ),
 AltMatched AS (
     SELECT A.Id AS ActivityId, I.SupplierId, I.QuotationId, I.ItemId, I.QuotationRef, I.SupplierName, I.SupplierQuotationRef,
-           I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
+           I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Location, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
            I.UnitPrice, I.TotalPrice, I.BaseUnitPrice, I.BaseTotalPrice, I.CurrencyCode, I.CurrencySymbol, I.VersionNumber, I.IsLatest, I.RecordedAt,
            CASE WHEN AF.ActivityId IS NOT NULL THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS AlternativePart
     FROM ProjectActivities A
@@ -723,7 +724,7 @@ Ranked AS (
            ROW_NUMBER() OVER (PARTITION BY ActivityId ORDER BY BaseUnitPrice ASC, QuotationId ASC, ItemId ASC) AS QuoteRank
     FROM Matched
 )
-SELECT ActivityId, SupplierId, ItemId, QuotationId, QuotationRef, SupplierName, SupplierQuotationRef, PartNo, Description, SerialNo, TSN, TSO, CSN, CSO, Remarks, ARC, Tags, AdditionalInfo, Condition, Unit, LeadTime, MinimumQty, Quantity, QuotedDate, ValidUntil, AlternativePart,
+SELECT ActivityId, SupplierId, ItemId, QuotationId, QuotationRef, SupplierName, SupplierQuotationRef, PartNo, Description, SerialNo, TSN, TSO, CSN, CSO, Remarks, ARC, Tags, AdditionalInfo, Location, Condition, Unit, LeadTime, MinimumQty, Quantity, QuotedDate, ValidUntil, AlternativePart,
        UnitPrice, TotalPrice, CurrencyCode, CurrencySymbol, BaseUnitPrice, BaseTotalPrice, VersionNumber, IsLatest, RecordedAt,
        CASE WHEN QuoteRank = 1 THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS Lowest
 FROM Ranked
@@ -755,6 +756,7 @@ ORDER BY ActivityId, QuoteRank, QuotationId", _connection);
                         ARC = reader.ReadNullableStringValue("ARC"),
                         Tags = reader.ReadNullableStringValue("Tags"),
                         AdditionalInfo = reader.ReadNullableStringValue("AdditionalInfo"),
+                        Location = reader.ReadNullableStringValue("Location"),
                         Condition = reader.ReadStringValue("Condition"),
                         Unit = reader.ReadStringValue("Unit"),
                         LeadTime = reader.ReadNullableIntValue("LeadTime"),
@@ -1291,7 +1293,8 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
             var tso = NullIfBlank(item?.TSO);
             var csn = NullIfBlank(item?.CSN);
             var cso = NullIfBlank(item?.CSO);
-            if (serialNo == null && tsn == null && tso == null && csn == null && cso == null)
+            var location = NullIfBlank(item?.Location);
+            if (serialNo == null && tsn == null && tso == null && csn == null && cso == null && location == null)
             {
                 return null;
             }
@@ -1303,6 +1306,7 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
                 TSO = tso,
                 CSN = csn,
                 CSO = cso,
+                Location = location,
             });
         }
 

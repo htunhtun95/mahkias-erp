@@ -43,6 +43,8 @@ namespace Mahkias.Api.Helpers
 
         public string AdditionalInfo { get; set; }
 
+        public string Location { get; set; }
+
         public DateTime? QuotedDate { get; set; }
 
         public DateTime? ValidUntil { get; set; }
@@ -168,6 +170,7 @@ namespace Mahkias.Api.Helpers
                 var arc = OptionalLongText(source, form.ArcColumn);
                 var tags = TagJson.NormalizeImported(OptionalLongText(source, form.TagsColumn));
                 var additionalInfo = OptionalLongText(source, form.AdditionalInfoColumn);
+                var location = OptionalBounded(source, form.LocationColumn, "Location", 1028, errors);
 
                 if (!TryDate(string.IsNullOrWhiteSpace(quotedDateText) ? form.DefaultQuotedDate : quotedDateText, out var quotedDate))
                 {
@@ -253,6 +256,7 @@ namespace Mahkias.Api.Helpers
                     ARC = arc,
                     Tags = tags,
                     AdditionalInfo = additionalInfo,
+                    Location = location,
                     QuotedDate = quotedDate,
                     ValidUntil = validUntil,
                     UnitPrice = unit,
@@ -296,6 +300,24 @@ namespace Mahkias.Api.Helpers
             if (text.Length > 100)
             {
                 errors.Add(Issue(row.RowNumber, field, field + " must be 100 characters or fewer."));
+                return null;
+            }
+
+            return text;
+        }
+
+        private static string OptionalBounded(ActivityDataRow row, string column, string field, int maxLength, List<ActivityImportIssue> errors)
+        {
+            var text = Cell(row, column);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            text = text.Trim();
+            if (text.Length > maxLength)
+            {
+                errors.Add(Issue(row.RowNumber, field, field + " must be " + maxLength + " characters or fewer."));
                 return null;
             }
 

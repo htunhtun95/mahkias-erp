@@ -39,6 +39,8 @@ namespace Mahkias.Api.Modules.Projects
 
         public string AdditionalInfo { get; set; }
 
+        public string Location { get; set; }
+
         public string Unit { get; set; }
 
         public int? LeadTime { get; set; }
@@ -167,6 +169,8 @@ namespace Mahkias.Api.Modules.Projects
         public string TagsColumn { get; set; }
 
         public string AdditionalInfoColumn { get; set; }
+
+        public string LocationColumn { get; set; }
 
         public string QuotedDateColumn { get; set; }
 

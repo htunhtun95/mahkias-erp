@@ -42,6 +42,7 @@ interface ImportLine {
   cso: string;
   remarks: string;
   arc: string;
+  location: string;
   tags: string;
   additionalInfo: string;
   usageEdited: boolean;
@@ -73,6 +74,7 @@ interface QuoteMapping {
   csoColumn: string;
   remarksColumn: string;
   arcColumn: string;
+  locationColumn: string;
   tagsColumn: string;
   additionalInfoColumn: string;
   quotedDateColumn: string;
@@ -175,6 +177,7 @@ export class ImportQuotationDialogComponent {
     { key: 'csoColumn', def: '', label: 'CSO', required: false },
     { key: 'remarksColumn', def: '', label: 'Remarks', required: false },
     { key: 'arcColumn', def: '', label: 'ARC', required: false },
+    { key: 'locationColumn', def: '', label: 'Location', required: false },
     { key: 'tagsColumn', def: '', label: 'Tags', required: false },
     { key: 'additionalInfoColumn', def: '', label: 'Additional info', required: false },
   ];
@@ -391,8 +394,8 @@ export class ImportQuotationDialogComponent {
     }
     this.dialog.open(QuotationItemDetailsDialog, {
       disableClose: false,
-      width: '680px',
-      maxWidth: '92vw',
+      width: '1160px',
+      maxWidth: 'calc(100vw - 32px)',
       autoFocus: 'first-tabbable',
       panelClass: ['quote-item-details-panel', 'quotation-item-details'],
       backdropClass: 'add-project-dialog-backdrop',
@@ -407,6 +410,7 @@ export class ImportQuotationDialogComponent {
         cso: line.cso,
         remarks: line.remarks,
         arc: line.arc,
+        location: line.location,
         tags: line.tags,
         additionalInfo: line.additionalInfo,
       },
@@ -422,6 +426,7 @@ export class ImportQuotationDialogComponent {
       line.cso = result.cso;
       line.remarks = result.remarks;
       line.arc = result.arc;
+      line.location = result.location;
       line.tags = result.tags;
       line.additionalInfo = result.additionalInfo;
       line.usageEdited = true;
@@ -580,6 +585,7 @@ export class ImportQuotationDialogComponent {
           csoColumn: mapping.suggested.cso ?? '',
           remarksColumn: mapping.suggested.remarks ?? '',
           arcColumn: mapping.suggested.arc ?? '',
+          locationColumn: mapping.suggested.location ?? '',
           tagsColumn: mapping.suggested.tags ?? '',
           additionalInfoColumn: mapping.suggested.additionalInfo ?? '',
           unitPriceColumn: mapping.suggested.unitPrice ?? '',
@@ -913,7 +919,7 @@ export class ImportQuotationDialogComponent {
   private lineSearchText(line: ImportLine): string {
     const currency = this.currencies.find((item) => item.id === line.currencyId);
     const activityType = this.activityTypes.find((type) => type.id === line.activityTypeId)?.name;
-    return [line.dsnNo, line.partNo, line.description, line.condition, activityType, line.unit, line.leadTime, line.quantity, line.unitPrice, line.totalPrice, currency?.code, currency?.symbol, formatTags(line.tags)]
+    return [line.dsnNo, line.partNo, line.description, line.condition, activityType, line.unit, line.leadTime, line.location, line.quantity, line.unitPrice, line.totalPrice, currency?.code, currency?.symbol, formatTags(line.tags)]
       .filter((value) => !!value)
       .join(' ')
       .toLowerCase();
@@ -936,6 +942,7 @@ export class ImportQuotationDialogComponent {
     cso?: string | null;
     remarks?: string | null;
     arc?: string | null;
+    location?: string | null;
     tags?: string | null;
     additionalInfo?: string | null;
     unitPrice?: number | null;
@@ -967,6 +974,7 @@ export class ImportQuotationDialogComponent {
       cso: source.cso ?? '',
       remarks: source.remarks ?? '',
       arc: source.arc ?? '',
+      location: source.location ?? '',
       tags: source.tags ?? '',
       additionalInfo: source.additionalInfo ?? '',
       usageEdited: false,
@@ -1029,6 +1037,7 @@ export class ImportQuotationDialogComponent {
         cso: this.optionalText(line.cso),
         remarks: this.optionalText(line.remarks),
         arc: this.optionalText(line.arc),
+        location: this.optionalText(line.location),
         tags: this.optionalText(line.tags),
         additionalInfo: this.optionalText(line.additionalInfo),
         unit: line.unit.trim(),
@@ -1136,6 +1145,7 @@ export class ImportQuotationDialogComponent {
       csoColumn: '',
       remarksColumn: '',
       arcColumn: '',
+      locationColumn: '',
       tagsColumn: '',
       additionalInfoColumn: '',
       quotedDateColumn: '',

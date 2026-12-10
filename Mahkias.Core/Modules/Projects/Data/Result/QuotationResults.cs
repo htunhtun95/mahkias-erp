@@ -218,6 +218,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
 
         public string AdditionalInfo { get; set; }
 
+        public string Location { get; set; }
+
         public string Unit { get; set; }
 
         public int? LeadTime { get; set; }
@@ -312,6 +314,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
         public string Tags { get; set; }
 
         public string AdditionalInfo { get; set; }
+
+        public string Location { get; set; }
 
         public string Condition { get; set; }
 

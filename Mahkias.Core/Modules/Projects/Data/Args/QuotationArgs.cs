@@ -47,6 +47,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Args
 
         public string AdditionalInfo { get; set; }
 
+        public string Location { get; set; }
+
         public string Unit { get; set; }
 
         public int? LeadTime { get; set; }

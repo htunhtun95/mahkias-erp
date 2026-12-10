@@ -54,6 +54,7 @@ interface QuoteRow {
   cso: string;
   remarks: string;
   arc: string;
+  location: string;
   tags: string;
   additionalInfo: string;
   usageOwned: boolean;
@@ -567,8 +568,8 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     }
     this.dialog.open(QuotationItemDetailsDialog, {
       disableClose: false,
-      width: '680px',
-      maxWidth: '92vw',
+      width: '1160px',
+      maxWidth: 'calc(100vw - 32px)',
       autoFocus: 'first-tabbable',
       panelClass: ['quote-item-details-panel', 'quotation-item-details'],
       backdropClass: 'add-project-dialog-backdrop',
@@ -583,6 +584,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
         cso: row.cso,
         remarks: row.remarks,
         arc: row.arc,
+        location: row.location,
         tags: row.tags,
         additionalInfo: row.additionalInfo,
         readOnly: this.readOnly,
@@ -605,6 +607,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       row.cso = result.cso;
       row.remarks = result.remarks;
       row.arc = result.arc;
+      row.location = result.location;
       row.tags = result.tags;
       row.additionalInfo = result.additionalInfo;
       row.usageEdited = { serialNo: true, tsn: true, tso: true, csn: true, cso: true };
@@ -945,6 +948,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       cso: row.cso.trim(),
       remarks: row.remarks.trim(),
       arc: row.arc.trim(),
+      location: row.location.trim(),
       tags: row.tags.trim(),
       additionalInfo: row.additionalInfo.trim(),
       unit: row.unitCode.trim(),
@@ -1278,6 +1282,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       cso: item ? (item.cso ?? '').trim() : (activity.cso ?? '').trim(),
       remarks: (item?.remarks ?? '').trim(),
       arc: (item?.arc ?? '').trim(),
+      location: (item?.location ?? '').trim(),
       tags: (item?.tags ?? '').trim(),
       additionalInfo: (item?.additionalInfo ?? '').trim(),
       usageOwned: item != null,
@@ -1332,6 +1337,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       cso: (item.cso ?? '').trim(),
       remarks: (item.remarks ?? '').trim(),
       arc: (item.arc ?? '').trim(),
+      location: (item.location ?? '').trim(),
       tags: (item.tags ?? '').trim(),
       additionalInfo: (item.additionalInfo ?? '').trim(),
       usageOwned: true,
@@ -1366,6 +1372,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       cso: '',
       remarks: '',
       arc: '',
+      location: '',
       tags: '',
       additionalInfo: '',
       usageOwned: false,

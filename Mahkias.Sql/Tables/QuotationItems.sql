@@ -32,6 +32,7 @@ CREATE TABLE [projects].[QuotationItems]
     [ARC] NVARCHAR(MAX) NULL,
     [Tags] NVARCHAR(MAX) NULL,
     [AdditionalInfo] NVARCHAR(MAX) NULL,
+    [Location] NVARCHAR(1028) NULL,
     [UnitId] INT NULL,
     [ConditionId] INT NULL,
     [ActivityTypeId] INT NULL,

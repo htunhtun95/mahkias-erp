@@ -167,8 +167,10 @@ export class TagChipsComponent implements OnDestroy {
   private overlayRef: OverlayRef | null = null;
   private outsideListener: ((event: Event) => void) | null = null;
   private focused = false;
+  private placeFrame = 0;
 
   ngOnDestroy() {
+    cancelAnimationFrame(this.placeFrame);
     this.close();
   }
 
@@ -272,6 +274,7 @@ export class TagChipsComponent implements OnDestroy {
       this.openPanel();
     }
     this.open = true;
+    this.schedulePlace();
   }
 
   private available(query: string): string[] {
@@ -294,15 +297,35 @@ export class TagChipsComponent implements OnDestroy {
     this.activeIndex = (this.activeIndex + step + this.matches.length) % this.matches.length;
   }
 
-  private openPanel() {
-    if (!this.origin || !this.menu || this.overlayRef) {
+  private anchor(): HTMLInputElement | null {
+    return this.input?.nativeElement ?? null;
+  }
+
+  private schedulePlace() {
+    cancelAnimationFrame(this.placeFrame);
+    this.placeFrame = requestAnimationFrame(() => this.placePanel());
+  }
+
+  private placePanel() {
+    const anchor = this.anchor();
+    if (!anchor || !this.overlayRef) {
       return;
     }
-    const width = Math.max(this.origin.nativeElement.getBoundingClientRect().width, 220);
+    const width = Math.max(Math.round(anchor.getBoundingClientRect().width), 1);
+    this.overlayRef.updateSize({ width });
+    this.overlayRef.updatePosition();
+  }
+
+  private openPanel() {
+    const anchor = this.anchor();
+    if (!anchor || !this.menu || this.overlayRef) {
+      return;
+    }
+    const width = Math.max(Math.round(anchor.getBoundingClientRect().width), 1);
     const positionStrategy = this.overlay.position()
-      .flexibleConnectedTo(this.origin)
+      .flexibleConnectedTo(anchor)
       .withFlexibleDimensions(false)
-      .withPush(true)
+      .withPush(false)
       .withViewportMargin(8)
       .withPositions([
         { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },

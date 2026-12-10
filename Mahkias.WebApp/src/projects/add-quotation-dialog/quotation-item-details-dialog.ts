@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
@@ -23,6 +23,7 @@ export interface QuotationItemDetails {
   cso: string;
   remarks: string;
   arc: string;
+  location: string;
   tags: string;
   additionalInfo: string;
   currencyId?: number | null;
@@ -37,11 +38,15 @@ export interface QuotationItemDetails {
   templateUrl: './quotation-item-details-dialog.html',
   styleUrl: './quotation-item-details-dialog.css',
 })
-export class QuotationItemDetailsDialog implements OnInit {
+export class QuotationItemDetailsDialog implements OnInit, AfterViewInit, OnDestroy {
   private dialogRef = inject(MatDialogRef<QuotationItemDetailsDialog, QuotationItemDetails | false>);
   private api = inject(ProjectApiService);
   data = inject<QuotationItemDetails>(MAT_DIALOG_DATA);
   @ViewChild(TagChipsComponent) private tagField?: TagChipsComponent;
+  @ViewChild('remarksBox') private remarksBox?: ElementRef<HTMLTextAreaElement>;
+  @ViewChild('additionalBox') private additionalBox?: ElementRef<HTMLTextAreaElement>;
+  private textFrame = 0;
+  private readonly textMinHeight = 88;
   tagOptions: string[] = [];
   tagChips = parseTags(this.data.tags);
 
@@ -55,9 +60,19 @@ export class QuotationItemDetailsDialog implements OnInit {
   cso = this.data.cso ?? '';
   remarks = this.data.remarks ?? '';
   arc = this.data.arc ?? '';
+  location = this.data.location ?? '';
   additionalInfo = this.data.additionalInfo ?? '';
   readonly readOnly = !!this.data.readOnly;
   error = '';
+
+  ngAfterViewInit() {
+    this.resizeTextAreas();
+    this.textFrame = requestAnimationFrame(() => this.resizeTextAreas());
+  }
+
+  ngOnDestroy() {
+    cancelAnimationFrame(this.textFrame);
+  }
 
   ngOnInit() {
     this.api.tagTypes().subscribe({
@@ -81,6 +96,24 @@ export class QuotationItemDetailsDialog implements OnInit {
       return `DSN ${dsn} · ${part}`;
     }
     return dsn ? `DSN ${dsn}` : part || 'Quotation item';
+  }
+
+  resizeTextAreas() {
+    this.resizeTextArea(this.remarksBox?.nativeElement);
+    this.resizeTextArea(this.additionalBox?.nativeElement);
+  }
+
+  private resizeTextArea(field?: HTMLTextAreaElement) {
+    if (!field) {
+      return;
+    }
+    field.style.height = 'auto';
+    field.style.overflowY = 'hidden';
+    const needed = Math.max(field.scrollHeight, this.textMinHeight);
+    field.style.height = `${needed}px`;
+    if (field.scrollHeight > field.clientHeight) {
+      field.style.height = `${field.scrollHeight}px`;
+    }
   }
 
   cancel() {
@@ -107,6 +140,7 @@ export class QuotationItemDetailsDialog implements OnInit {
       cso: this.cso.trim(),
       remarks: this.remarks.trim(),
       arc: this.arc.trim(),
+      location: this.location.trim(),
       tags: serializeTags(this.tagField?.commit() ?? this.tagChips),
       additionalInfo: this.additionalInfo.trim(),
       ...(this.showLineTerms && this.currencyId !== this.initialCurrencyId ? { currencyId: this.currencyId } : {}),
