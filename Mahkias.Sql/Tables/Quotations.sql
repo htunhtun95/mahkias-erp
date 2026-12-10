@@ -16,7 +16,13 @@ CREATE TABLE [projects].[Quotations]
     [QuotedDate] DATETIME NULL,
     [ValidUntil] DATETIME NULL,
     [Remarks] NVARCHAR(MAX) NULL,
+    [QuotationTypeId] INT NULL,
+    [VersionNumber] INT CONSTRAINT [DF_Quotations_VersionNumber] DEFAULT (1) NOT NULL,
+    [IsLatest] BIT CONSTRAINT [DF_Quotations_IsLatest] DEFAULT (1) NOT NULL,
+    [RootQuotationId] INT NULL,
     CONSTRAINT [PK_Quotations] PRIMARY KEY CLUSTERED ([Id] ASC),
     CONSTRAINT [FK_Quotations_Suppliers] FOREIGN KEY ([SupplierId]) REFERENCES [projects].[Suppliers] ([Id]),
-    CONSTRAINT [FK_Quotations_Currencies] FOREIGN KEY ([CurrencyId]) REFERENCES [dbo].[Currencies] ([Id])
+    CONSTRAINT [FK_Quotations_Currencies] FOREIGN KEY ([CurrencyId]) REFERENCES [dbo].[Currencies] ([Id]),
+    CONSTRAINT [FK_Quotations_ActivityTypes] FOREIGN KEY ([QuotationTypeId]) REFERENCES [projects].[ActivityTypes] ([Id]),
+    CONSTRAINT [FK_Quotations_RootQuotation] FOREIGN KEY ([RootQuotationId]) REFERENCES [projects].[Quotations] ([Id])
 );

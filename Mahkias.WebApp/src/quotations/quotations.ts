@@ -7,18 +7,21 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Sort } from '@angular/material/sort';
 import { MaterialModule } from '../app/material-module';
 import { whileBusy } from '../core/while-busy';
-import { ProjectApiService, QuotationListItem } from '../core/services/project-api.service';
+import { Activity, ProjectApiService, QuotationListItem } from '../core/services/project-api.service';
 import { ConfirmDialog } from '../projects/confirm-dialog/confirm-dialog';
 import { formatMoney } from '../projects/money-format';
 import { quotationValidity } from '../projects/quotation-terms';
+import { catchError, of } from 'rxjs';
+import { QuotationVersionComponent } from '../projects/quotation-version/quotation-version';
 import { openQuotationEditor, openQuotationImport } from './quotation-pane';
+import { QuotationVersionHistoryDialog } from '../projects/quotation-version-history/quotation-version-history-dialog';
 
 type QuoteSort = 'code' | 'supplier' | 'quotedDate' | 'total';
 
 @Component({
   selector: 'app-quotations',
   standalone: true,
-  imports: [RouterModule, MaterialModule],
+  imports: [RouterModule, MaterialModule, QuotationVersionComponent],
   templateUrl: './quotations.html',
   styleUrl: './quotations.css',
 })
@@ -151,6 +154,58 @@ export class QuotationsComponent implements OnInit {
       return;
     }
     this.router.navigate(['/quotations', quotation.id]);
+  }
+
+  viewHistory(event: Event, quotation: QuotationListItem) {
+    event.stopPropagation();
+    if ((quotation.totalVersions ?? 1) <= 1 || this.isDeleting) {
+      return;
+    }
+    this.dialog.open(QuotationVersionHistoryDialog, {
+      disableClose: true,
+      width: '100vw',
+      maxWidth: '100vw',
+      minWidth: '100vw',
+      height: '100vh',
+      maxHeight: '100vh',
+      panelClass: ['add-project-dialog-panel', 'quotation-dialog-panel', 'po-new-panel', 'app-dialog-pane'],
+      backdropClass: 'add-project-dialog-backdrop',
+      autoFocus: 'first-tabbable',
+      data: { quotationId: quotation.id },
+    });
+  }
+
+  newVersion(event: Event, quotation: QuotationListItem) {
+    event.stopPropagation();
+    if (quotation.isLatest === false || this.isDeleting) {
+      return;
+    }
+    this.api.quotation(quotation.id).subscribe({
+      next: (detail) => {
+        const projectId = detail.projectIds?.[0] ?? null;
+        const project = projectId ? this.api.get(projectId).pipe(catchError(() => of(null))) : of(null);
+        project.subscribe({
+          next: (loaded) => {
+            const ref = openQuotationEditor(this.dialog, {
+              projectId,
+              activities: (loaded?.activities ?? []) as Activity[],
+              versionOf: detail,
+              projectLabel: detail.projectLabel,
+              lockProject: projectId != null,
+            });
+            ref.afterClosed().subscribe((saved) => {
+              if (saved) {
+                this.snackBar.open('Quotation version saved.', undefined, { duration: 3000 });
+                this.load();
+              }
+            });
+          },
+        });
+      },
+      error: () => {
+        this.error = 'This quotation could not be opened.';
+      },
+    });
   }
 
   openAdd() {

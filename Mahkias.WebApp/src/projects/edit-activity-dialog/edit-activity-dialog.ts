@@ -155,7 +155,7 @@ export class EditActivityDialog {
   }
 
   setPartNo(value: string) {
-    this.partPick = applyPartInput(this.partPick, value, this.initialPart);
+    this.partPick = applyPartInput(this.partPick, value);
     this.form.controls.partNo.setValue(this.partPick.partNo);
     this.form.controls.partNo.markAsDirty();
   }

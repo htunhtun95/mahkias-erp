@@ -97,6 +97,15 @@
     <div class="header-dates" [class.creating-supplier]="creatingSupplier && !isVerifyStep">
       <app-quotation-date-field label="Quoted Date" [(ngModel)]="quotedDate" name="quotedDate" [disabled]="busy"></app-quotation-date-field>
       <app-quotation-date-field label="Valid Until" [(ngModel)]="validUntil" name="validUntil" [disabled]="busy" [externalError]="dateOrderError"></app-quotation-date-field>
+      <label>
+        <span>Quotation type</span>
+        <select [disabled]="busy" [(ngModel)]="quotationTypeId" name="quotationTypeId">
+          <option [ngValue]="null"></option>
+          @for (type of activityTypes; track type.id) {
+            <option [ngValue]="type.id">{{ type.name }}</option>
+          }
+        </select>
+      </label>
       <label class="remarks">
         <span>Remarks</span>
         <textarea rows="2" [attr.disabled]="busy ? '' : null" [(ngModel)]="remarks" name="remarks" autocomplete="off"></textarea>

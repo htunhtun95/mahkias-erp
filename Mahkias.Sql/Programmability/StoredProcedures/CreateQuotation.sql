@@ -8,12 +8,14 @@ CREATE PROCEDURE [dbo].[CreateQuotation]
     @QuotedDate DATETIME = NULL,
     @ValidUntil DATETIME = NULL,
     @Remarks NVARCHAR(MAX) = NULL,
+    @QuotationTypeId INT = NULL,
+    @SourceQuotationId INT = NULL,
     @ProjectIds [dbo].[NumberTableType] READONLY,
     -- NumericValue1 = ActivityId, NumericValue2 = ActivityGroupId, NumericValue3 = AlternativePartId, NumericValue4 = Quantity, NumericValue5 = CurrencyId, NumericValue6 = MinimumQty, NumericValue7 = ActivityTypeId
     -- BitValue1 = IsAlternativePart
     -- TextValue1 = DsnNo, TextValue2 = PartNo, TextValue3 = PartDescription, TextValue4 = Condition, TextValue5 = LeadTime (days), TextValue6 = Unit
     -- TextValue7 = JSON {"SerialNo","TSN","TSO","CSN","CSO"}
-    -- NumericValue8 = row number matching @AdditionalInfo.RowNumber
+    -- NumericValue8 = row number matching @AdditionalInfo.RowNumber, NumericValue9 = PartId
     -- TextValue8 = Remarks, TextValue9 = ARC, TextValue10 = Tags
     -- DecimalValue1 = UnitPrice, DecimalValue2 = TotalPrice
     @Items [dbo].[DefaultGenericTableType] READONLY,
@@ -66,9 +68,48 @@ BEGIN
             ORDER BY EffectiveDate DESC, ExchangeRateId DESC;
         END
 
+        IF @QuotationTypeId IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM projects.ActivityTypes WHERE Id = @QuotationTypeId)
+        BEGIN
+            ;THROW 50017, N'Quotation type is not a valid activity type.', 1;
+        END
+
+        DECLARE @SourceRoot INT = NULL;
+        DECLARE @SourceVersion INT = NULL;
+        IF @SourceQuotationId IS NOT NULL
+        BEGIN
+            DECLARE @SourceLatest BIT = NULL;
+            SELECT @SourceRoot = ISNULL(RootQuotationId, Id),
+                   @SourceVersion = VersionNumber,
+                   @SourceLatest = IsLatest
+            FROM projects.Quotations
+            WHERE Id = @SourceQuotationId
+              AND IsDeleted = 0;
+
+            IF @SourceRoot IS NULL
+            BEGIN
+                ;THROW 50014, N'The quotation to revise could not be found.', 1;
+            END
+
+            IF @SourceLatest <> 1
+            BEGIN
+                ;THROW 50015, N'Only the latest quotation version can be revised.', 1;
+            END
+        END
+
+        IF EXISTS (
+            SELECT 1
+            FROM @Items AS I
+            WHERE NULLIF(LTRIM(RTRIM(I.TextValue2)), N'') IS NOT NULL
+              AND (SELECT COUNT(*) FROM dbo.SplitAlternativePartNumbers(I.TextValue2)) > 1
+        )
+        BEGIN
+            ;THROW 51000, N'Enter one part number. Alternate parts are not used on quotations.', 1;
+        END
+
         DECLARE @Id INT;
 
-        INSERT INTO projects.Quotations (SupplierId, Code, SupplierReference, DriveFileLink, CurrencyId, ExchangeRate, BaseTotalAmount, QuotedDate, ValidUntil, Remarks)
+        INSERT INTO projects.Quotations (SupplierId, Code, SupplierReference, DriveFileLink, CurrencyId, ExchangeRate, BaseTotalAmount, QuotedDate, ValidUntil, Remarks, QuotationTypeId, VersionNumber, IsLatest)
         VALUES (
             @SupplierId,
             N'T' + REPLACE(CONVERT(NVARCHAR(36), NEWID()), N'-', N''),
@@ -79,16 +120,37 @@ BEGIN
             0,
             @QuotedDate,
             @ValidUntil,
-            NULLIF(LTRIM(RTRIM(@Remarks)), N'')
+            NULLIF(LTRIM(RTRIM(@Remarks)), N''),
+            @QuotationTypeId,
+            1,
+            1
         );
 
         SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+
+        DECLARE @VersionNumber INT = 1;
+        DECLARE @RootId INT = @Id;
+        IF @SourceQuotationId IS NOT NULL
+        BEGIN
+            UPDATE projects.Quotations
+            SET IsLatest = 0,
+                ModifiedAt = GETDATE()
+            WHERE IsDeleted = 0
+              AND ISNULL(RootQuotationId, Id) = @SourceRoot;
+
+            SET @VersionNumber = @SourceVersion + 1;
+            SET @RootId = @SourceRoot;
+        END
 
         UPDATE projects.Quotations
         SET Code = CASE
                 WHEN @Id <= 99999 THEN N'Q-' + RIGHT(N'00000' + CAST(@Id AS NVARCHAR(10)), 5)
                 ELSE N'Q-' + CAST(@Id AS NVARCHAR(20))
-            END
+            END,
+            QuotationTypeId = @QuotationTypeId,
+            VersionNumber = @VersionNumber,
+            IsLatest = 1,
+            RootQuotationId = @RootId
         WHERE Id = @Id;
 
         INSERT INTO projects.QuotationProjects (QuotationId, ProjectId)
@@ -170,6 +232,7 @@ BEGIN
             AlternativePartId,
             DsnNo,
             PartNo,
+            PartId,
             PartDescription,
             CurrencyId,
             ExchangeRate,
@@ -203,6 +266,7 @@ BEGIN
             NULLIF(I.NumericValue3, 0),
             LEFT(NULLIF(LTRIM(RTRIM(I.TextValue1)), N''), 100),
             LEFT(NULLIF(LTRIM(RTRIM(I.TextValue2)), N''), 100),
+            COALESCE(RequestedPart.Id, ActivityPart.Id, ExistingPart.Id),
             LEFT(NULLIF(LTRIM(RTRIM(I.TextValue3)), N''), 500),
             Resolved.CurrencyId,
             Resolved.Rate,
@@ -229,6 +293,26 @@ BEGIN
             NULLIF(LTRIM(RTRIM(Extra.Value)), N'')
         FROM @Items AS I
         LEFT JOIN @AdditionalInfo AS Extra ON Extra.RowNumber = I.NumericValue8
+        OUTER APPLY (
+            SELECT TOP (1) P.Id
+            FROM projects.Parts AS P
+            WHERE P.Id = NULLIF(I.NumericValue9, 0)
+              AND LOWER(LTRIM(RTRIM(P.PartNo))) = LOWER(LTRIM(RTRIM(I.TextValue2)))
+        ) AS RequestedPart
+        OUTER APPLY (
+            SELECT TOP (1) P.Id
+            FROM projects.Activities AS A
+            INNER JOIN projects.Parts AS P ON P.Id = A.PartId
+            WHERE A.Id = NULLIF(I.NumericValue1, 0)
+              AND LOWER(LTRIM(RTRIM(P.PartNo))) = LOWER(LTRIM(RTRIM(I.TextValue2)))
+        ) AS ActivityPart
+        OUTER APPLY (
+            SELECT TOP (1) P.Id
+            FROM projects.Parts AS P
+            WHERE LOWER(LTRIM(RTRIM(P.PartNo))) = LOWER(LTRIM(RTRIM(I.TextValue2)))
+              AND (SELECT COUNT(*) FROM dbo.SplitAlternativePartNumbers(P.PartNo)) = 1
+            ORDER BY P.Id
+        ) AS ExistingPart
         CROSS APPLY (
             SELECT
                 CurrencyId = COALESCE(Active.Id, @ResolvedCurrencyId, @BaseCurrencyId),

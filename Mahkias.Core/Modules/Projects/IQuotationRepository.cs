@@ -25,6 +25,8 @@ namespace Mahkias.Core.Modules.Projects
 
         Task<IReadOnlyList<QuotationListItem>> ListAsync();
 
+        Task<IReadOnlyList<QuotationVersionItem>> ListVersionsAsync(int quotationId);
+
         Task<QuotationDetailResult> GetDetailAsync(int quotationId);
 
         Task<IReadOnlyList<ActivityQuotationLink>> GetActivityLinksAsync(int projectId);

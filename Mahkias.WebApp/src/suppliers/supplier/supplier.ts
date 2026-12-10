@@ -9,12 +9,13 @@ import { whileBusy } from '../../core/while-busy';
 import { ProjectApiService, SupplierDetail, SupplierQuotation } from '../../core/services/project-api.service';
 import { ConfirmDialog } from '../../projects/confirm-dialog/confirm-dialog';
 import { quotationValidity } from '../../projects/quotation-terms';
+import { QuotationVersionComponent } from '../../projects/quotation-version/quotation-version';
 import { SupplierDialog } from '../supplier-dialog/supplier-dialog';
 
 @Component({
   selector: 'app-supplier',
   standalone: true,
-  imports: [RouterModule, MaterialModule],
+  imports: [RouterModule, MaterialModule, QuotationVersionComponent],
   templateUrl: './supplier.html',
   styleUrl: './supplier.css',
 })

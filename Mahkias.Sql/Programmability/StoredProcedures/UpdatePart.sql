@@ -86,6 +86,19 @@ BEGIN
                 VALUES (@PartValue);
 
                 SET @NewId = CAST(SCOPE_IDENTITY() AS INT);
+                IF @NewId <> @Id
+                   AND NOT EXISTS
+                   (
+                       SELECT 1
+                       FROM projects.PartAlternates
+                       WHERE PartId = @Id
+                         AND AlternatePartId = @NewId
+                   )
+                BEGIN
+                    INSERT INTO projects.PartAlternates (PartId, AlternatePartId)
+                    VALUES (@Id, @NewId);
+                END
+
                 EXEC dbo.SavePartDescriptions
                     @PartId = @NewId,
                     @Descriptions = @Descriptions,

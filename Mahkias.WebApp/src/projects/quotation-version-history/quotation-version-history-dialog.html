@@ -1,0 +1,162 @@
+<div class="detail">
+  <header class="detail-header">
+    <div>
+      <h2>Version History</h2>
+      @if (quotation) {
+        <p class="code">{{ quotation.code }}<app-quotation-version [versionNumber]="quotation.versionNumber" [isLatest]="quotation.isLatest" /></p>
+        <p class="subtitle">{{ quotation.supplierName || 'No supplier' }}</p>
+      } @else {
+        <p class="subtitle">Read-only history for this quotation.</p>
+      }
+      @if (versions.length) {
+        <label class="history-picker">
+          <span>Version</span>
+          <select [disabled]="loading || switching" [ngModel]="selectedId" (ngModelChange)="selectVersion($event)" name="versionId" aria-label="Quotation version">
+            @for (version of versions; track version.id) {
+              <option [ngValue]="version.id">{{ versionLabel(version) }}</option>
+            }
+          </select>
+        </label>
+        @if (quotation?.isLatest === false && latestVersion; as latest) {
+          <p class="history-latest">Current latest version is v{{ latest.versionNumber }} · {{ latest.code }}.</p>
+        }
+      }
+    </div>
+    <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" (click)="close()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </header>
+
+  <div class="detail-body">
+    @if (switching) {
+      <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+    }
+    @if (loading) {
+      <div class="loading" role="status" aria-live="polite" aria-busy="true">
+        <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+        <mat-spinner diameter="32"></mat-spinner>
+      </div>
+    } @else if (error && !quotation) {
+      <p class="error">{{ error }}</p>
+    } @else if (quotation) {
+      @if (error) {
+        <p class="error">{{ error }}</p>
+      }
+      <section class="facts" aria-label="Quotation header">
+        <div>
+          <span>Quotation type</span>
+          <strong [class.muted]="!quotation.quotationType">{{ quotation.quotationType || '—' }}</strong>
+        </div>
+        <div>
+          <span>Version</span>
+          <strong>{{ quotation.isLatest === false ? 'Superseded' : 'Latest' }}</strong>
+        </div>
+        <div>
+          <span>Supplier quotation ref</span>
+          <strong>{{ quotation.supplierReference || '—' }}</strong>
+        </div>
+        <div>
+          <span>Quoted date</span>
+          <strong>{{ when(quotation.quotedDate) }}</strong>
+        </div>
+        <div>
+          <span>Valid until</span>
+          <strong>
+            {{ when(quotation.validUntil) }}
+            @if (validityLabel) {
+              <em class="validity" [class.expired]="validityExpired">{{ validityLabel }}</em>
+            }
+          </strong>
+        </div>
+        <div>
+          <span>Currency</span>
+          <strong>{{ quotation.currencyCode || 'USD' }}</strong>
+        </div>
+        <div>
+          <span>Items</span>
+          <strong>{{ lines.length }}</strong>
+        </div>
+        <div class="remarks">
+          <span>Remarks</span>
+          <strong [class.muted]="!quotation.remarks?.trim()">{{ quotation.remarks?.trim() || '—' }}</strong>
+        </div>
+      </section>
+
+      <section>
+        <h3>Line items</h3>
+        @if (!lines.length) {
+          <p class="empty">No line items.</p>
+        } @else {
+          <div class="sheet">
+            <div class="line-row heading">
+              <span>DSN No</span>
+              <span>Part No</span>
+              <span>Description</span>
+              <span>Lead Time</span>
+              <span>Currency</span>
+              <span>Quantity</span>
+              <span>Unit</span>
+              <span>Condition</span>
+              <span>Unit Price</span>
+              <span>Total Price</span>
+            </div>
+            @for (line of lines; track line.id) {
+              <div class="line-row">
+                <span>{{ line.dsnNo || '—' }}</span>
+                <span>{{ line.partNo || '—' }}</span>
+                <div class="description">
+                  <span class="description-main">{{ line.description || '—' }}</span>
+                  @for (detail of usageDetails(line); track detail.label) {
+                    <span class="usage-line"><span class="usage-key">{{ detail.label }}:</span>{{ detail.value }}</span>
+                  }
+                  @if (formatTags(line.tags)) {
+                    <span class="usage-line"><span class="usage-key">Tags:</span> {{ formatTags(line.tags) }}</span>
+                  }
+                  @if (line.additionalInfo?.trim()) {
+                    <span class="usage-key">Additional info</span>
+                    <app-markdown [text]="line.additionalInfo" />
+                  }
+                </div>
+                <span>{{ leadTimeLabel(line.leadTime) }}</span>
+                <span>{{ line.currencyCode || 'USD' }}</span>
+                <span class="qty-stack">
+                  @if (quantity(line); as shown) {
+                    <span [class.moq-value]="!!shown.note">{{ shown.value }}</span>
+                    @if (shown.note) {
+                      <span class="moq-note" [class.short]="shown.short">{{ shown.note }}</span>
+                    }
+                  }
+                </span>
+                <span>{{ line.unit || '—' }}</span>
+                <span>{{ line.condition || '—' }}</span>
+                <span>{{ money(line.unitPrice, line.currencySymbol, line.currencyCode) }}</span>
+                <span>{{ money(line.totalPrice, line.currencySymbol, line.currencyCode) }}</span>
+              </div>
+            }
+          </div>
+        }
+      </section>
+
+      <div class="extras">
+        <div class="po-totals" aria-label="Quotation totals">
+          <div>
+            <span>Subtotal</span>
+            <strong>{{ summaryMoney(subtotal) }}</strong>
+          </div>
+          <div>
+            <span>Additional charges</span>
+            <strong>{{ summaryMoney(chargesTotal) }}</strong>
+          </div>
+          <div class="grand">
+            <span>Total</span>
+            <strong>{{ summaryMoney(grandTotal) }}</strong>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+
+  <footer class="detail-footer">
+    <button type="button" (click)="close()">Close</button>
+  </footer>
+</div>

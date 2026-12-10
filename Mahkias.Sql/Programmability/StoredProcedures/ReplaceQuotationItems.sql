@@ -8,11 +8,12 @@ CREATE PROCEDURE [dbo].[ReplaceQuotationItems]
     @QuotedDate DATETIME = NULL,
     @ValidUntil DATETIME = NULL,
     @Remarks NVARCHAR(MAX) = NULL,
+    @QuotationTypeId INT = NULL,
     -- NumericValue1 = ActivityId, NumericValue2 = ActivityGroupId, NumericValue3 = AlternativePartId, NumericValue4 = Quantity, NumericValue5 = CurrencyId, NumericValue6 = MinimumQty, NumericValue7 = ActivityTypeId
     -- BitValue1 = IsAlternativePart
     -- TextValue1 = DsnNo, TextValue2 = PartNo, TextValue3 = PartDescription, TextValue4 = Condition, TextValue5 = LeadTime (days), TextValue6 = Unit
     -- TextValue7 = JSON {"SerialNo","TSN","TSO","CSN","CSO"}
-    -- NumericValue8 = row number matching @AdditionalInfo.RowNumber
+    -- NumericValue8 = row number matching @AdditionalInfo.RowNumber, NumericValue9 = PartId
     -- TextValue8 = Remarks, TextValue9 = ARC, TextValue10 = Tags
     -- DecimalValue1 = UnitPrice, DecimalValue2 = TotalPrice
     @Items [dbo].[DefaultGenericTableType] READONLY,
@@ -32,15 +33,44 @@ BEGIN
             SET @OwnTransaction = 1;
         END
 
+        IF EXISTS (
+            SELECT 1
+            FROM projects.Quotations
+            WHERE Id = @Id
+              AND IsDeleted = 0
+              AND IsLatest = 0
+        )
+        BEGIN
+            ;THROW 50016, N'Older quotation versions are read-only.', 1;
+        END
+
+        IF @QuotationTypeId IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM projects.ActivityTypes WHERE Id = @QuotationTypeId)
+        BEGIN
+            ;THROW 50017, N'Quotation type is not a valid activity type.', 1;
+        END
+
+        IF EXISTS (
+            SELECT 1
+            FROM @Items AS I
+            WHERE NULLIF(LTRIM(RTRIM(I.TextValue2)), N'') IS NOT NULL
+              AND (SELECT COUNT(*) FROM dbo.SplitAlternativePartNumbers(I.TextValue2)) > 1
+        )
+        BEGIN
+            ;THROW 51000, N'Enter one part number. Alternate parts are not used on quotations.', 1;
+        END
+
         UPDATE projects.Quotations
         SET SupplierId = @SupplierId,
             SupplierReference = NULLIF(LTRIM(RTRIM(@SupplierReference)), N''),
             QuotedDate = @QuotedDate,
             ValidUntil = @ValidUntil,
             Remarks = NULLIF(LTRIM(RTRIM(@Remarks)), N''),
+            QuotationTypeId = @QuotationTypeId,
             ModifiedAt = GETDATE()
         WHERE Id = @Id
-          AND IsDeleted = 0;
+          AND IsDeleted = 0
+          AND IsLatest = 1;
 
         IF @@ROWCOUNT = 0
         BEGIN
@@ -163,6 +193,7 @@ BEGIN
             AlternativePartId,
             DsnNo,
             PartNo,
+            PartId,
             PartDescription,
             CurrencyId,
             ExchangeRate,
@@ -196,6 +227,7 @@ BEGIN
             NULLIF(I.NumericValue3, 0),
             LEFT(NULLIF(LTRIM(RTRIM(I.TextValue1)), N''), 100),
             LEFT(NULLIF(LTRIM(RTRIM(I.TextValue2)), N''), 100),
+            COALESCE(RequestedPart.Id, ActivityPart.Id, ExistingPart.Id),
             LEFT(NULLIF(LTRIM(RTRIM(I.TextValue3)), N''), 500),
             Resolved.CurrencyId,
             Resolved.Rate,
@@ -222,6 +254,26 @@ BEGIN
             NULLIF(LTRIM(RTRIM(Extra.Value)), N'')
         FROM @Items AS I
         LEFT JOIN @AdditionalInfo AS Extra ON Extra.RowNumber = I.NumericValue8
+        OUTER APPLY (
+            SELECT TOP (1) P.Id
+            FROM projects.Parts AS P
+            WHERE P.Id = NULLIF(I.NumericValue9, 0)
+              AND LOWER(LTRIM(RTRIM(P.PartNo))) = LOWER(LTRIM(RTRIM(I.TextValue2)))
+        ) AS RequestedPart
+        OUTER APPLY (
+            SELECT TOP (1) P.Id
+            FROM projects.Activities AS A
+            INNER JOIN projects.Parts AS P ON P.Id = A.PartId
+            WHERE A.Id = NULLIF(I.NumericValue1, 0)
+              AND LOWER(LTRIM(RTRIM(P.PartNo))) = LOWER(LTRIM(RTRIM(I.TextValue2)))
+        ) AS ActivityPart
+        OUTER APPLY (
+            SELECT TOP (1) P.Id
+            FROM projects.Parts AS P
+            WHERE LOWER(LTRIM(RTRIM(P.PartNo))) = LOWER(LTRIM(RTRIM(I.TextValue2)))
+              AND (SELECT COUNT(*) FROM dbo.SplitAlternativePartNumbers(P.PartNo)) = 1
+            ORDER BY P.Id
+        ) AS ExistingPart
         CROSS APPLY (
             SELECT
                 CurrencyId = COALESCE(Active.Id, @ResolvedCurrencyId, @BaseCurrencyId),

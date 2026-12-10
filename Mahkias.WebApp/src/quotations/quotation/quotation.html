@@ -13,7 +13,7 @@
 } @else if (detail) {
   <header class="quote-header">
     <div>
-      <h1>{{ detail.code }}</h1>
+      <h1>{{ detail.code }}<app-quotation-version [versionNumber]="detail.versionNumber" [isLatest]="detail.isLatest" /></h1>
       <p class="subtitle">
         @if (detail.supplierId) {
           <a [routerLink]="['/suppliers', detail.supplierId]">{{ detail.supplierName }}</a>
@@ -23,8 +23,18 @@
       </p>
     </div>
     <div class="header-actions">
-      <button class="icon-btn" type="button" matTooltip="Edit quotation" aria-label="Edit quotation" [disabled]="deleting" (click)="edit()">
-        <mat-icon>edit</mat-icon>
+      @if (detail.isLatest !== false) {
+        <button class="icon-btn" type="button" matTooltip="New version" aria-label="New version" [disabled]="deleting" (click)="newVersion()">
+          <mat-icon>library_add</mat-icon>
+        </button>
+      }
+      @if ((detail.totalVersions ?? 1) > 1) {
+        <button class="icon-btn" type="button" matTooltip="Version History" aria-label="Version History" [disabled]="deleting" (click)="viewHistory()">
+          <mat-icon>history</mat-icon>
+        </button>
+      }
+      <button class="icon-btn" type="button" [matTooltip]="detail.isLatest === false ? 'View quotation' : 'Edit quotation'" [attr.aria-label]="detail.isLatest === false ? 'View quotation' : 'Edit quotation'" [disabled]="deleting" (click)="edit()">
+        <mat-icon>{{ detail.isLatest === false ? 'visibility' : 'edit' }}</mat-icon>
       </button>
       <button class="delete" type="button" [disabled]="deleting" (click)="remove()">
         @if (deleting) {
@@ -54,6 +64,10 @@
       } @else {
         <strong class="muted">—</strong>
       }
+    </div>
+    <div>
+      <span>Quotation type</span>
+      <strong [class.muted]="!detail.quotationType">{{ detail.quotationType || '—' }}</strong>
     </div>
     <div>
       <span>Supplier quotation ref</span>

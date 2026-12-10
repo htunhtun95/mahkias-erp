@@ -92,6 +92,10 @@ namespace Mahkias.Api.Modules.Projects
 
         public string Remarks { get; set; }
 
+        public int? QuotationTypeId { get; set; }
+
+        public int? SourceQuotationId { get; set; }
+
         public List<QuotationItemRequest> Items { get; set; } = new List<QuotationItemRequest>();
 
         public List<QuotationChargeRequest> Charges { get; set; }
@@ -112,6 +116,10 @@ namespace Mahkias.Api.Modules.Projects
         public string ValidUntil { get; set; }
 
         public string Remarks { get; set; }
+
+        public int? QuotationTypeId { get; set; }
+
+        public int? SourceQuotationId { get; set; }
 
         public string Items { get; set; }
 

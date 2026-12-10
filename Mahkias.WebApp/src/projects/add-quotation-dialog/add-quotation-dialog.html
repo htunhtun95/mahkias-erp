@@ -23,7 +23,7 @@
   }
   <header class="app-dialog-header quotation-dialog-header">
     <div class="title-row">
-      <h2>{{ creating ? 'Create Quotation' : 'Edit Quotation' }}</h2>
+      <h2>{{ dialogTitle }}</h2>
       <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="isSaving" (click)="cancel()">
         <mat-icon>close</mat-icon>
       </button>
@@ -38,23 +38,23 @@
       </label>
       <label>
         <span>Supplier Quotation Ref (Optional)</span>
-        <input [attr.disabled]="isSaving ? '' : null" [(ngModel)]="supplierQuotationRef" name="supplierQuotationRef" placeholder="e.g. SQ-00001" autocomplete="off" />
+        <input [attr.disabled]="locked ? '' : null" [(ngModel)]="supplierQuotationRef" name="supplierQuotationRef" placeholder="e.g. SQ-00001" autocomplete="off" />
       </label>
       @if (creatingSupplier) {
         <div class="new-supplier">
           <label [class.invalid]="newSupplierErrorVisible">
             <span>Supplier Name<span class="req" aria-hidden="true">*</span></span>
             <span class="supplier-control">
-              <input #newSupplierField="ngModel" class="has-clear" [attr.disabled]="isSaving ? '' : null" [(ngModel)]="newSupplierName" name="newSupplierName" autocomplete="off" [attr.aria-invalid]="newSupplierErrorVisible" />
-              <button class="clear-supplier" type="button" matTooltip="Clear supplier" aria-label="Clear supplier" [disabled]="isSaving" (mousedown)="$event.preventDefault()" (click)="clearSupplier()">
+              <input #newSupplierField="ngModel" class="has-clear" [attr.disabled]="locked ? '' : null" [(ngModel)]="newSupplierName" name="newSupplierName" autocomplete="off" [attr.aria-invalid]="newSupplierErrorVisible" />
+              <button class="clear-supplier" type="button" matTooltip="Clear supplier" aria-label="Clear supplier" [disabled]="locked" (mousedown)="$event.preventDefault()" (click)="clearSupplier()">
                 <mat-icon>close</mat-icon>
               </button>
             </span>
-            <button class="select-existing" type="button" [disabled]="isSaving" (click)="cancelNewSupplier()">← Select Existing Supplier</button>
+            <button class="select-existing" type="button" [disabled]="locked" (click)="cancelNewSupplier()">← Select Existing Supplier</button>
           </label>
           <label [class.invalid]="!!referenceError">
             <span>Supplier Reference</span>
-            <input [attr.disabled]="isSaving ? '' : null" [(ngModel)]="newSupplierReference" name="newSupplierReference" autocomplete="off" (input)="referenceError = ''" />
+            <input [attr.disabled]="locked ? '' : null" [(ngModel)]="newSupplierReference" name="newSupplierReference" autocomplete="off" (input)="referenceError = ''" />
           </label>
           @if (referenceError) {
             <p class="hint-error">{{ referenceError }}</p>
@@ -68,7 +68,7 @@
             #supplierInput
             #supplierField="ngModel"
             [class.has-clear]="!!supplierQuery.trim()"
-            [attr.disabled]="isSaving ? '' : null"
+            [attr.disabled]="locked ? '' : null"
             [ngModel]="supplierQuery"
             (ngModelChange)="onSupplierInput($event)"
             (focus)="supplierOpen = true"
@@ -77,7 +77,7 @@
             autocomplete="off"
           />
           @if (supplierQuery.trim()) {
-            <button class="clear-supplier" type="button" matTooltip="Clear supplier" aria-label="Clear supplier" [disabled]="isSaving" (mousedown)="$event.preventDefault()" (click)="clearSupplier()">
+            <button class="clear-supplier" type="button" matTooltip="Clear supplier" aria-label="Clear supplier" [disabled]="locked" (mousedown)="$event.preventDefault()" (click)="clearSupplier()">
               <mat-icon>close</mat-icon>
             </button>
           }
@@ -104,11 +104,11 @@
           </span>
         </label>
       }
-      <app-quotation-date-field label="Quoted Date" [(ngModel)]="quotedDate" name="quotedDate" [disabled]="isSaving"></app-quotation-date-field>
-      <app-quotation-date-field label="Valid Until" [(ngModel)]="validUntil" name="validUntil" [disabled]="isSaving" [externalError]="dateOrderError"></app-quotation-date-field>
+      <app-quotation-date-field label="Quoted Date" [(ngModel)]="quotedDate" name="quotedDate" [disabled]="locked"></app-quotation-date-field>
+      <app-quotation-date-field label="Valid Until" [(ngModel)]="validUntil" name="validUntil" [disabled]="locked" [externalError]="dateOrderError"></app-quotation-date-field>
       <label class="remarks">
         <span>Remarks</span>
-        <textarea #remarksBox rows="1" [attr.disabled]="isSaving ? '' : null" [(ngModel)]="remarks" (input)="resizeRemarks()" name="remarks" autocomplete="off"></textarea>
+        <textarea #remarksBox rows="1" [attr.disabled]="locked ? '' : null" [(ngModel)]="remarks" (input)="resizeRemarks()" name="remarks" autocomplete="off"></textarea>
       </label>
     </div>
     <div class="sheet-filters">
@@ -116,25 +116,23 @@
       <span>Search</span>
       <input [attr.disabled]="isSaving ? '' : null" [(ngModel)]="rowFilter" name="rowFilter" placeholder="Filter by DSN No or Part No" autocomplete="off" />
     </label>
-    @if (linkedProjectId) {
-      <label class="row-search type-filter">
-        <span>Activity type</span>
-        <select [disabled]="isSaving" [(ngModel)]="typeFilter" name="typeFilter">
-          <option [ngValue]="null">All types</option>
-          @for (type of activityTypeOptions; track type.id) {
-            <option [ngValue]="type.id">{{ type.name }}</option>
-          }
-        </select>
-      </label>
-    }
+    <label class="row-search type-filter" [class.invalid]="awaitingQuotationType && submitted">
+      <span>Quotation type@if (linkedProjectId && distinctProjectTypeIds().length) {<span class="req" aria-hidden="true">*</span>}</span>
+      <select [disabled]="locked" [ngModel]="quotationTypeId" (ngModelChange)="onQuotationType($event)" name="quotationTypeId">
+        <option [ngValue]="null"></option>
+        @for (type of quotationTypeChoices; track type.id) {
+          <option [ngValue]="type.id">{{ type.name }}</option>
+        }
+      </select>
+    </label>
     @if (linkedProjectId && quoteLabels.length) {
       <div class="label-switch" role="tablist" aria-label="Activity labels">
-        <button class="segment-btn" type="button" role="tab" [class.active]="labelId == null" [attr.aria-selected]="labelId == null" [disabled]="isSaving" (click)="selectLabel(null)">
+        <button class="segment-btn" type="button" role="tab" [class.active]="labelId == null" [attr.aria-selected]="labelId == null" [disabled]="locked" (click)="selectLabel(null)">
           All
           <span class="segment-count">{{ labelCount(null) }}</span>
         </button>
         @for (label of quoteLabels; track label.id) {
-          <button class="segment-btn" type="button" role="tab" [class.active]="labelId === label.id" [attr.aria-selected]="labelId === label.id" [disabled]="isSaving" (click)="selectLabel(label.id)">
+          <button class="segment-btn" type="button" role="tab" [class.active]="labelId === label.id" [attr.aria-selected]="labelId === label.id" [disabled]="locked" (click)="selectLabel(label.id)">
             {{ label.name }}
             <span class="segment-count">{{ labelCount(label) }}</span>
           </button>
@@ -142,7 +140,7 @@
       </div>
     }
     @if (canAddItems) {
-      <button class="add-line" type="button" [disabled]="isSaving" (click)="addItems()">Add Item</button>
+      <button class="add-line" type="button" [disabled]="locked" (click)="addItems()">Add Item</button>
     }
     </div>
     <div class="sheet-wrap" [class.creating]="creating">
@@ -177,30 +175,30 @@
           @for (row of visibleRows; track row.key) {
             <tr>
               <td class="cell dsn" [class.invalid]="invalid(row, 'dsn') && interacted(row, 'dsn')">
-                <app-activity-suggest [value]="row.dsnNo" [activities]="activities" ariaLabel="DSN No" [disabled]="isSaving" (valueChange)="setDsn(row, $event); touch(row, 'dsn')" (blurred)="touch(row, 'dsn')" (picked)="chooseActivity(row, $event)" />
+                <app-activity-suggest [value]="row.dsnNo" [activities]="suggestActivities" ariaLabel="DSN No" [disabled]="locked" (valueChange)="setDsn(row, $event); touch(row, 'dsn')" (blurred)="touch(row, 'dsn')" (picked)="chooseActivity(row, $event)" />
               </td>
               <td class="cell part" [class.invalid]="invalid(row, 'part') && interacted(row, 'part')" [attr.title]="partCombined(row) ? 'Enter one part number. Alternate parts are not used on quotations.' : null">
-                <app-activity-suggest [value]="row.partNo" [activities]="activities" [includeParts]="true" ariaLabel="Part No" [disabled]="isSaving" (valueChange)="setPart(row, $event); touch(row, 'part')" (blurred)="touch(row, 'part')" (picked)="choosePartSuggestion(row, $event)" />
+                <app-activity-suggest [value]="row.partNo" [activities]="suggestActivities" [includeParts]="true" ariaLabel="Part No" [disabled]="locked" (valueChange)="setPart(row, $event); touch(row, 'part')" (blurred)="touch(row, 'part')" (picked)="choosePartSuggestion(row, $event)" />
               </td>
               <td class="cell description">
                 <textarea
                   cdkTextareaAutosize
                   cdkAutosizeMinRows="1"
                   rows="1"
-                  [disabled]="isSaving"
+                  [disabled]="locked"
                   [(ngModel)]="row.description"
                   [name]="'desc' + row.key"
                 ></textarea>
               </td>
-              <td class="cell lead" [class.invalid]="leadBroken(row) && interacted(row, 'lead')"><input leadTimeDays [attr.disabled]="isSaving ? '' : null" [(ngModel)]="row.leadTime" (ngModelChange)="touch(row, 'lead')" (blur)="touch(row, 'lead')" [name]="'lead' + row.key" inputmode="numeric" aria-label="Lead Time (days)" /></td>
+              <td class="cell lead" [class.invalid]="leadBroken(row) && interacted(row, 'lead')"><input leadTimeDays [attr.disabled]="locked ? '' : null" [(ngModel)]="row.leadTime" (ngModelChange)="touch(row, 'lead')" (blur)="touch(row, 'lead')" [name]="'lead' + row.key" inputmode="numeric" aria-label="Lead Time (days)" /></td>
               <td class="cell qty" [class.invalid]="invalid(row, 'qty') && interacted(row, 'qty')">
                 <div class="qty-edit qty-unit">
-                  <input wholeQuantity [attr.disabled]="isSaving ? '' : null" [(ngModel)]="row.quantity" (ngModelChange)="onQuantity(row); touch(row, 'qty')" (blur)="onQuantityBlur(row); touch(row, 'qty')" [name]="'qty' + row.key" inputmode="numeric" autocomplete="off" aria-label="Quantity" />
+                  <input wholeQuantity [attr.disabled]="locked ? '' : null" [(ngModel)]="row.quantity" (ngModelChange)="onQuantity(row); touch(row, 'qty')" (blur)="onQuantityBlur(row); touch(row, 'qty')" [name]="'qty' + row.key" inputmode="numeric" autocomplete="off" aria-label="Quantity" />
                   <app-lookup-combobox
                     ariaLabel="Unit"
                     [value]="row.unitCode"
                     [options]="unitNames"
-                    [disabled]="isSaving"
+                    [disabled]="locked"
                     (valueChange)="row.unitCode = $event"
                     (committed)="normalizeUnit(row)"
                   />
@@ -214,13 +212,13 @@
                   ariaLabel="Condition"
                   [value]="row.condition"
                   [options]="conditionNames"
-                  [disabled]="isSaving"
+                  [disabled]="locked"
                   (valueChange)="row.condition = $event"
                   (committed)="normalizeCondition(row)"
                 />
               </td>
               <td>
-                <select [disabled]="isSaving" [(ngModel)]="row.activityTypeId" [name]="'activityType' + row.key" aria-label="Activity type">
+                <select [disabled]="locked" [(ngModel)]="row.activityTypeId" [name]="'activityType' + row.key" aria-label="Activity type">
                   <option [ngValue]="null"></option>
                   @for (type of activityTypes; track type.id) {
                     <option [ngValue]="type.id">{{ type.name }}</option>
@@ -230,13 +228,13 @@
               <td class="cell price" [class.invalid]="invalid(row, 'price') && interacted(row, 'unit')">
                 <span class="price-field">
                   <span class="price-mark">{{ currencyMark(row.currencyId) }}</span>
-                  <input [attr.disabled]="isSaving ? '' : null" [(ngModel)]="row.unitPrice" (ngModelChange)="onUnit(row); touch(row, 'unit')" (blur)="touch(row, 'unit')" [name]="'unit' + row.key" />
+                  <input [attr.disabled]="locked ? '' : null" [(ngModel)]="row.unitPrice" (ngModelChange)="onUnit(row); touch(row, 'unit')" (blur)="touch(row, 'unit')" [name]="'unit' + row.key" />
                 </span>
               </td>
               <td class="cell price" [class.invalid]="invalid(row, 'price') && interacted(row, 'total')">
                 <span class="price-field">
                   <span class="price-mark">{{ currencyMark(row.currencyId) }}</span>
-                  <input [attr.disabled]="isSaving ? '' : null" [(ngModel)]="row.totalPrice" (ngModelChange)="onTotal(row); touch(row, 'total')" (blur)="touch(row, 'total')" [name]="'total' + row.key" />
+                  <input [attr.disabled]="locked ? '' : null" [(ngModel)]="row.totalPrice" (ngModelChange)="onTotal(row); touch(row, 'total')" (blur)="touch(row, 'total')" [name]="'total' + row.key" />
                 </span>
               </td>
               <td class="cell action">
@@ -248,14 +246,14 @@
           } @empty {
             @if (!preparing) {
               <tr>
-                <td class="filter-empty" colspan="10">{{ creating && lockProject ? 'No activities match this filter.' : (creating ? 'No lines match this filter.' : 'No quotation items match this filter.') }}</td>
+                <td class="filter-empty" colspan="10">{{ awaitingQuotationType ? 'Select a quotation type to load activities.' : (rowFilter.trim() ? 'No lines match this filter.' : (creating && lockProject ? 'No activities match this quotation type.' : (creating ? 'No lines match this filter.' : 'No quotation items match this filter.'))) }}</td>
               </tr>
             }
           }
         </tbody>
       </table>
     </div>
-    <app-quotation-charges [rows]="charges" [symbol]="chargeSymbol" [disabled]="isSaving"></app-quotation-charges>
+    <app-quotation-charges [rows]="charges" [symbol]="chargeSymbol" [disabled]="locked"></app-quotation-charges>
     <div class="po-totals" aria-label="Quotation totals">
       <div>
         <span>Subtotal</span>
@@ -277,7 +275,7 @@
       hint="The original file stays first. Drag the other files to set their order."
       [documents]="savedDocuments"
       [accept]="documentAccept"
-      [disabled]="isSaving"
+      [disabled]="locked"
     ></app-document-manager>
     }
   </div>
@@ -288,13 +286,15 @@
     }
     <div class="footer-actions">
       <span class="spacer"></span>
-      <button class="btn" type="button" [disabled]="isSaving" (click)="cancel()">Cancel</button>
-      <button class="btn primary" type="button" [disabled]="isSaving || !canSave" (click)="save()">
-        @if (isSaving) {
-          <mat-spinner diameter="18"></mat-spinner>
-        }
-        {{ isSaving ? 'Saving...' : (creating ? 'Save' : 'Save changes') }}
-      </button>
+      <button class="btn" type="button" [disabled]="isSaving" (click)="cancel()">{{ readOnly ? 'Close' : 'Cancel' }}</button>
+      @if (!readOnly) {
+        <button class="btn primary" type="button" [disabled]="isSaving || !canSave" (click)="save()">
+          @if (isSaving) {
+            <mat-spinner diameter="18"></mat-spinner>
+          }
+          {{ isSaving ? 'Saving...' : (creating ? 'Save' : 'Save changes') }}
+        </button>
+      }
     </div>
   </footer>
 </form>

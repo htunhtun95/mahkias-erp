@@ -1,6 +1,6 @@
 -- Links the main piece of a combined part number to each later piece.
 -- Sources are saved part numbers on activities, quotations, purchase orders,
--- and any Part row that still contains or, (or), or a slash between full part numbers.
+-- and any Part row that still contains or, (or), or a slash before a segment longer than 3 characters.
 -- The first piece is the main part. Later pieces are part-level alternates.
 -- Project alternate rows in ActivityAlternativeParts are not read or written.
 CREATE PROCEDURE [dbo].[SeedPartAlternates]

@@ -6,29 +6,6 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @MainKey VARBINARY(32) =
-    (
-        SELECT HASHBYTES('SHA2_256', LOWER(LTRIM(RTRIM(CAST(PartNo AS NVARCHAR(4000))))))
-        FROM projects.Parts
-        WHERE Id = @PartId
-    );
-
-    DECLARE @Keys TABLE
-    (
-        PartKey VARBINARY(32) NOT NULL PRIMARY KEY
-    );
-
-    INSERT INTO @Keys (PartKey)
-    SELECT HASHBYTES('SHA2_256', LOWER(LTRIM(RTRIM(CAST(P.PartNo AS NVARCHAR(4000))))))
-    FROM projects.Parts AS P
-    WHERE P.Id = @PartId
-    UNION
-    SELECT HASHBYTES('SHA2_256', LOWER(LTRIM(RTRIM(CAST(Alt.PartNo AS NVARCHAR(4000))))))
-    FROM projects.PartAlternates AS L
-    INNER JOIN projects.Parts AS Alt
-        ON Alt.Id = L.AlternatePartId
-    WHERE L.PartId = @PartId;
-
     SELECT
         QuotationItemId = QI.Id,
         QuotationId = Q.Id,
@@ -46,15 +23,7 @@ BEGIN
         CurrencySymbol = C.Symbol,
         Q.QuotedDate,
         Q.ValidUntil,
-        Match = CASE
-            WHEN EXISTS
-            (
-                SELECT 1
-                FROM dbo.SplitAlternativePartNumbers(QI.PartNo) AS Piece
-                WHERE HASHBYTES('SHA2_256', LOWER(LTRIM(RTRIM(CAST(Piece.PartValue AS NVARCHAR(4000)))))) = @MainKey
-            ) THEN N'Main'
-            ELSE N'Alternate'
-        END,
+        Match = CASE WHEN QI.PartId = @PartId THEN N'Main' ELSE N'Alternate' END,
         Projects =
         (
             SELECT
@@ -78,12 +47,15 @@ BEGIN
         ON C.Id = QI.CurrencyId
     LEFT JOIN dbo.Units AS U
         ON U.Id = QI.UnitId
-    WHERE EXISTS
-    (
-        SELECT 1
-        FROM dbo.SplitAlternativePartNumbers(QI.PartNo) AS Piece
-        INNER JOIN @Keys AS K
-            ON K.PartKey = HASHBYTES('SHA2_256', LOWER(LTRIM(RTRIM(CAST(Piece.PartValue AS NVARCHAR(4000))))))
-    )
-    ORDER BY Q.QuotedDate DESC, Q.Id DESC, QI.Id;
+    WHERE QI.PartId = @PartId
+       OR EXISTS
+       (
+           SELECT 1
+           FROM projects.PartAlternates AS L
+           WHERE L.PartId = @PartId
+             AND L.AlternatePartId = QI.PartId
+       )
+    ORDER BY TRY_CONVERT(bigint, SUBSTRING(Q.Code, NULLIF(PATINDEX(N'%[0-9]%', Q.Code), 0), 20)) DESC,
+             Q.Code DESC,
+             QI.Id;
 END

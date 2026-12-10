@@ -19,12 +19,14 @@ import { MarkdownViewComponent } from '../../projects/markdown-view/markdown-vie
 import { formatTags } from '../../projects/quotation-tags';
 import { usageDetails } from '../../projects/usage-fields';
 import { attachmentIcon, attachmentTone } from '../../projects/attachment-file';
+import { QuotationVersionComponent } from '../../projects/quotation-version/quotation-version';
+import { QuotationVersionHistoryDialog } from '../../projects/quotation-version-history/quotation-version-history-dialog';
 import { openQuotationEditor } from '../quotation-pane';
 
 @Component({
   selector: 'app-quotation-details',
   standalone: true,
-  imports: [RouterModule, MaterialModule, MarkdownViewComponent],
+  imports: [RouterModule, MaterialModule, MarkdownViewComponent, QuotationVersionComponent],
   templateUrl: './quotation.html',
   styleUrls: ['./quotation.css', '../../projects/attachment-files.css'],
 })
@@ -150,6 +152,54 @@ export class QuotationDetailsComponent implements OnInit, OnDestroy {
     return kind ? kind.toUpperCase() : 'File';
   }
 
+  viewHistory() {
+    const detail = this.detail;
+    if (!detail || this.deleting || (detail.totalVersions ?? 1) <= 1) {
+      return;
+    }
+    this.dialog.open(QuotationVersionHistoryDialog, {
+      disableClose: true,
+      width: '100vw',
+      maxWidth: '100vw',
+      minWidth: '100vw',
+      height: '100vh',
+      maxHeight: '100vh',
+      panelClass: ['add-project-dialog-panel', 'quotation-dialog-panel', 'po-new-panel', 'app-dialog-pane'],
+      backdropClass: 'add-project-dialog-backdrop',
+      autoFocus: 'first-tabbable',
+      data: { quotationId: detail.id },
+    });
+  }
+
+  newVersion() {
+    const detail = this.detail;
+    if (!detail || this.deleting || detail.isLatest === false) {
+      return;
+    }
+    const projectId = detail.projectIds?.[0] ?? null;
+    const project = projectId ? this.api.get(projectId).pipe(catchError(() => of(null))) : of(null);
+    project.subscribe({
+      next: (loaded) => {
+        const ref = openQuotationEditor(this.dialog, {
+          projectId,
+          activities: (loaded?.activities ?? []) as Activity[],
+          versionOf: detail,
+          projectLabel: detail.projectLabel,
+          lockProject: projectId != null,
+        });
+        ref.afterClosed().subscribe((saved) => {
+          if (!saved) {
+            return;
+          }
+          this.snackBar.open('Quotation version saved.', undefined, { duration: 3000 });
+          if (typeof saved === 'number') {
+            this.router.navigate(['/quotations', saved]);
+          }
+        });
+      },
+    });
+  }
+
   edit() {
     const detail = this.detail;
     if (!detail || this.deleting) {
@@ -165,6 +215,7 @@ export class QuotationDetailsComponent implements OnInit, OnDestroy {
           activities,
           quotation: detail,
           projectLabel: detail.projectLabel,
+          readOnly: detail.isLatest === false,
         });
         ref.afterClosed().subscribe((saved) => {
           if (!saved) {

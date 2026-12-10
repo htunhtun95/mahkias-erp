@@ -1,4 +1,4 @@
--- Uses the Activities alternate-part rule: or, (or), and a slash between two full part numbers.
+-- Uses the Activities alternate-part rule: or, (or), and a slash when the next segment is longer than 3 characters.
 CREATE FUNCTION [dbo].[SplitOrPartNumbers]
 (
     @PartNo NVARCHAR(MAX)

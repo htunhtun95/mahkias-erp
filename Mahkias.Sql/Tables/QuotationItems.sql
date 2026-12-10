@@ -8,6 +8,7 @@ CREATE TABLE [projects].[QuotationItems]
     [AlternativePartId] INT NULL,
     [DsnNo] NVARCHAR(100) NULL,
     [PartNo] NVARCHAR(100) NULL,
+    [PartId] INT NULL,
     [PartDescription] NVARCHAR(500) NULL,
     [CurrencyId] INT NOT NULL,
     [ExchangeRate] DECIMAL(18, 6) CONSTRAINT [DF_QuotationItems_ExchangeRate] DEFAULT (1.0) NOT NULL,
@@ -42,8 +43,13 @@ CREATE TABLE [projects].[QuotationItems]
     CONSTRAINT [FK_QuotationItems_Currencies] FOREIGN KEY ([CurrencyId]) REFERENCES [dbo].[Currencies] ([Id]),
     CONSTRAINT [FK_QuotationItems_Units] FOREIGN KEY ([UnitId]) REFERENCES [dbo].[Units] ([Id]),
     CONSTRAINT [FK_QuotationItems_Conditions] FOREIGN KEY ([ConditionId]) REFERENCES [dbo].[Conditions] ([Id]),
-    CONSTRAINT [FK_QuotationItems_ActivityTypes] FOREIGN KEY ([ActivityTypeId]) REFERENCES [projects].[ActivityTypes] ([Id])
+    CONSTRAINT [FK_QuotationItems_ActivityTypes] FOREIGN KEY ([ActivityTypeId]) REFERENCES [projects].[ActivityTypes] ([Id]),
+    CONSTRAINT [FK_QuotationItems_Parts] FOREIGN KEY ([PartId]) REFERENCES [projects].[Parts] ([Id]) ON DELETE SET NULL
 );
+
+CREATE INDEX [IX_QuotationItems_PartId]
+    ON [projects].[QuotationItems] ([PartId])
+    WHERE [PartId] IS NOT NULL;
 
 CREATE INDEX [IX_QuotationItems_QuotationId]
     ON [projects].[QuotationItems] ([QuotationId])

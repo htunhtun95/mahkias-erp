@@ -78,6 +78,13 @@ namespace Mahkias.Api.Controllers
             return detail == null ? NotFound() : Ok(detail);
         }
 
+        [HttpGet("/api/quotations/{id:int}/versions")]
+        public async Task<IActionResult> Versions(int id)
+        {
+            var versions = await _uow.Quotations.ListVersionsAsync(id);
+            return versions.Count == 0 ? NotFound() : Ok(versions);
+        }
+
         [HttpGet("/api/projects/{projectId}/quotation-links")]
         public async Task<IActionResult> ActivityLinks(int projectId)
         {
@@ -160,7 +167,8 @@ namespace Mahkias.Api.Controllers
                 return BadRequest(new { message = ex.Message });
             }
             var saved = await _uow.Quotations.GetDetailAsync(id);
-            await this.WriteAll(_uow, prepared.Args.ProjectIds, "QuotationCreated", ProjectHistoryText.QuotationCreated(saved?.Code, saved?.SupplierName));
+            var (historyAction, historySummary) = QuotationCreateHistory(saved?.Code, saved?.VersionNumber ?? 1);
+            await this.WriteAll(_uow, prepared.Args.ProjectIds, historyAction, historySummary);
             return Ok(saved);
         }
 
@@ -200,6 +208,8 @@ namespace Mahkias.Api.Controllers
                 CurrencyId = form.CurrencyId,
                 ProjectIds = new List<int> { projectId },
                 Remarks = TrimOptional(form.Remarks),
+                QuotationTypeId = form.QuotationTypeId,
+                SourceQuotationId = form.SourceQuotationId,
                 Items = items,
                 Charges = charges.Charges,
             };
@@ -244,7 +254,8 @@ namespace Mahkias.Api.Controllers
                     buffer == null ? null : (quotationId, token) => UploadQuotationFileAsync(projectId, quotationId, 0, uploadName, contentType, fileType, buffer, token),
                     cancellationToken);
                 var saved = (await _uow.Quotations.GetByProjectAsync(projectId)).FirstOrDefault(item => item.Id == id);
-                await this.WriteAll(_uow, prepared.Args.ProjectIds, "QuotationCreated", ProjectHistoryText.QuotationCreated(saved?.Code, saved?.SupplierName));
+                var (historyAction, historySummary) = QuotationCreateHistory(saved?.Code, saved?.VersionNumber ?? 1);
+                await this.WriteAll(_uow, prepared.Args.ProjectIds, historyAction, historySummary);
                 if (buffer != null)
                 {
                     await this.WriteAll(_uow, prepared.Args.ProjectIds, "DocumentUploaded", ProjectHistoryText.DocumentsUploaded(new[] { uploadName }, saved?.Code));
@@ -305,6 +316,8 @@ namespace Mahkias.Api.Controllers
                 CurrencyId = form.CurrencyId,
                 ProjectIds = new List<int> { projectId },
                 Remarks = TrimOptional(form.Remarks),
+                QuotationTypeId = form.QuotationTypeId,
+                SourceQuotationId = form.SourceQuotationId,
                 Items = items,
                 Charges = charges.Charges,
             };
@@ -628,6 +641,24 @@ namespace Mahkias.Api.Controllers
             var groups = await GroupsForAsync(projectIds);
             var currencies = await _uow.Currencies.ListActiveAsync();
             var activityTypeIds = (await _context.ActivityTypes.AsNoTracking().Select(type => type.Id).ToListAsync()).ToHashSet();
+            if (request.QuotationTypeId is > 0 && !activityTypeIds.Contains(request.QuotationTypeId.Value))
+            {
+                return (BadRequest(new { message = "Quotation type is not a valid activity type." }), null);
+            }
+
+            if (request.SourceQuotationId is > 0)
+            {
+                var source = await _uow.Quotations.GetDetailAsync(request.SourceQuotationId.Value);
+                if (source == null)
+                {
+                    return (BadRequest(new { message = "The quotation to revise could not be found." }), null);
+                }
+
+                if (!source.IsLatest)
+                {
+                    return (BadRequest(new { message = "Only the latest quotation version can be revised." }), null);
+                }
+            }
             var headerCurrencyId = ResolveCurrencyId(request.CurrencyId, null, currencies);
             var handling = QuotationItemMapper.NormalizeHandling(request.DuplicateHandling);
             var errors = new List<ActivityImportIssue>();
@@ -751,6 +782,8 @@ namespace Mahkias.Api.Controllers
                 QuotedDate = request.QuotedDate?.Date,
                 ValidUntil = request.ValidUntil?.Date,
                 Remarks = TrimOptional(request.Remarks),
+                QuotationTypeId = request.QuotationTypeId is > 0 ? request.QuotationTypeId : null,
+                SourceQuotationId = request.SourceQuotationId is > 0 ? request.SourceQuotationId : null,
                 ProjectIds = projectIds,
                 Items = writes,
                 Charges = charges.Charges,
@@ -918,8 +951,8 @@ namespace Mahkias.Api.Controllers
                 Quantity = quantity,
                 TotalPrice = total,
                 CurrencyId = currencyId,
-                PartId = activityId == null && item.PartId is > 0 ? item.PartId : null,
-                LinkPart = activityId == null && item.LinkPart,
+                PartId = item.PartId is > 0 ? item.PartId : null,
+                LinkPart = item.LinkPart,
             };
         }
 
@@ -1035,6 +1068,14 @@ namespace Mahkias.Api.Controllers
                     };
                 })
                 .ToList();
+        }
+
+        private static (string Action, string Summary) QuotationCreateHistory(string code, int versionNumber)
+        {
+            var version = versionNumber > 1 ? versionNumber : 1;
+            return version > 1
+                ? ("QuotationVersionCreated", ProjectHistoryText.QuotationVersionCreated(code, version))
+                : ("QuotationCreated", ProjectHistoryText.QuotationCreated(code, version));
         }
 
         private async Task<bool> ProjectExists(int projectId)

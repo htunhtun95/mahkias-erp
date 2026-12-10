@@ -35,18 +35,7 @@ export function splitAlternativePartNumbers(partNo: string | null | undefined): 
     }
 
     const right = work.slice(slash + 1, tokenEnd).trim();
-    let leftBound = -1;
-    let scan = 0;
-    while (scan <= work.length) {
-      const bar = work.indexOf('|', scan);
-      if (bar < 0 || bar >= slash) {
-        break;
-      }
-      leftBound = bar;
-      scan = bar + 1;
-    }
-    const left = work.slice(leftBound + 1, slash).trim();
-    if (isFullPartNumber(left) && isFullPartNumber(right)) {
+    if (right.length > 3) {
       work = `${work.slice(0, slash)}|${work.slice(slash + 1)}`;
     }
     slashAt = slash + 1;
@@ -83,13 +72,13 @@ export interface PartPickState {
   pickedPartNo: string | null;
 }
 
-/** Clearing the input drops the typed number and restores the selection from when the row opened. Any other edit keeps the picked main part only when it is still the first piece. */
-export function applyPartInput(current: PartPickState, value: string, initial: PartPickState): PartPickState {
+/** Clearing the input drops the typed number and the selected existing part. Any other edit keeps the picked main part only when it is still the first piece. */
+export function applyPartInput(current: PartPickState, value: string): PartPickState {
   if (!value.trim()) {
     return {
       partNo: '',
-      partId: initial.partId,
-      pickedPartNo: initial.pickedPartNo,
+      partId: null,
+      pickedPartNo: null,
     };
   }
   if (keepsSelectedMain(value, current.pickedPartNo)) {
@@ -143,10 +132,6 @@ function replaceOr(value: string): string {
     }
   }
   return work;
-}
-
-function isFullPartNumber(value: string): boolean {
-  return value.length > 3 && !/[\t /]/.test(value) && /[^0-9]/.test(value);
 }
 
 function trimPiece(value: string): string {

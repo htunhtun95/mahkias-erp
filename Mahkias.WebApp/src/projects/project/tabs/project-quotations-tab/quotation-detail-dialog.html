@@ -2,7 +2,7 @@
   <header class="detail-header">
     <div>
       <h2>Quotation Details</h2>
-      <p class="code">{{ quotation.code }}</p>
+      <p class="code">{{ quotation.code }}<app-quotation-version [versionNumber]="quotation.versionNumber" [isLatest]="quotation.isLatest" /></p>
       <p class="subtitle">{{ quotation.supplierName || 'No supplier' }}</p>
     </div>
     <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" (click)="close()">
@@ -20,6 +20,14 @@
     <p class="error">{{ error }}</p>
   } @else {
     <section class="facts" aria-label="Quotation header">
+      <div>
+        <span>Quotation type</span>
+        <strong [class.muted]="!quotation.quotationType">{{ quotation.quotationType || '—' }}</strong>
+      </div>
+      <div>
+        <span>Version</span>
+        <strong>{{ quotation.isLatest === false ? 'Superseded' : 'Latest' }}</strong>
+      </div>
       <div>
         <span>Supplier quotation ref</span>
         <strong>{{ quotation.supplierReference || '—' }}</strong>

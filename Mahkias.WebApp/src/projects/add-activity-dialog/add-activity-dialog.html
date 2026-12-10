@@ -12,7 +12,7 @@
     <div class="erp-modal-title">
       <div>
         <h2>Add Activities</h2>
-        <p class="erp-modal-note">Empty rows are ignored. If you fill any field, DSN no, part number, and type are required. Unit starts as EA and condition starts as NE. Label, SerialNo, TSN, TSO, CSN, and CSO are in More. Label is optional and matched by name, ignoring case. Tip: Use 'or', or '/' between two full part numbers, for alternates (for example P001/P002). A size such as 1/2, or a short revision such as / B, stays in the part number.</p>
+        <p class="erp-modal-note">Empty rows are ignored. If you fill any field, DSN no, part number, and type are required. Unit starts as EA and condition starts as NE. Label, SerialNo, TSN, TSO, CSN, and CSO are in More. Label is optional and matched by name, ignoring case. Tip: Use 'or', or '/' for alternates. A slash starts a new part only when the next segment has more than 3 characters, so 1001-11/B/1001-12/A becomes 1001-11/B and 1001-12/A. A size such as 1/2 stays in the part number.</p>
       </div>
       <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="isSaving" (click)="cancel()">
         <mat-icon>close</mat-icon>

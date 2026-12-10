@@ -1,0 +1,45 @@
+.history-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(100%, 420px);
+  margin-top: 12px;
+}
+
+.history-picker span {
+  color: #5f6368;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.history-picker select {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  background: #fff;
+  color: #202124;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.history-picker select:disabled {
+  color: #80868b;
+  background: #f8f9fa;
+}
+
+.history-latest {
+  margin: 8px 0 0;
+  color: #137333;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.extras {
+  justify-content: flex-end;
+}

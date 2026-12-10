@@ -13,6 +13,7 @@ import { PurchaseOrderDialogComponent, PurchaseOrderPresetLine } from '../../../
 import { MarkdownViewComponent } from '../../../markdown-view/markdown-view';
 import { formatTags } from '../../../quotation-tags';
 import { PurchaseOrderSync } from '../../../purchase-order-sync';
+import { QuotationVersionComponent } from '../../../quotation-version/quotation-version';
 
 export type QuotationViewKind = 'item' | 'group' | 'quotes';
 
@@ -48,7 +49,7 @@ export interface QuotationDataState {
 @Component({
   selector: 'app-quotation-data-dialog',
   standalone: true,
-  imports: [RouterModule, MaterialModule, MarkdownViewComponent],
+  imports: [RouterModule, MaterialModule, MarkdownViewComponent, QuotationVersionComponent],
   templateUrl: './quotation-data-dialog.html',
   styleUrl: './quotation-data-dialog.css',
 })
@@ -131,7 +132,7 @@ export class QuotationDataDialog {
 
   toggleRow(row: QuotationDataRow, checked: boolean) {
     const key = this.rowKey(row);
-    if (!key) {
+    if (!key || (checked && row.link?.isLatest === false)) {
       return;
     }
     if (checked) {
@@ -223,7 +224,7 @@ export class QuotationDataDialog {
   }
 
   get selectableRows(): QuotationDataRow[] {
-    return this.rows.filter((row) => !!row.link);
+    return this.rows.filter((row) => !!row.link && row.link.isLatest !== false);
   }
 
   choosePurchaseOrder(select: HTMLSelectElement) {
@@ -462,7 +463,7 @@ export class QuotationDataDialog {
   private presetLines(): PurchaseOrderPresetLine[] {
     return this.selectedRows.flatMap((row) => {
       const link = row.link;
-      if (!link) {
+      if (!link || link.isLatest === false) {
         return [];
       }
       return [{

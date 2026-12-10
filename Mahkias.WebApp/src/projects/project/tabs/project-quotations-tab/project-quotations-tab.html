@@ -64,7 +64,7 @@
             <button class="expand" type="button" [matTooltip]="isExpanded(quotation.id) ? 'Collapse quotation' : 'Expand quotation'" [attr.aria-expanded]="isExpanded(quotation.id)" [attr.aria-label]="isExpanded(quotation.id) ? 'Collapse quotation' : 'Expand quotation'" (click)="toggle(quotation)">
               <mat-icon>{{ isExpanded(quotation.id) ? 'expand_more' : 'chevron_right' }}</mat-icon>
             </button>
-            <span class="ref">{{ quotation.code }}</span>
+            <span class="ref">{{ quotation.code }}<app-quotation-version [versionNumber]="quotation.versionNumber" [showState]="false" /></span>
             <span class="supplier-cell">
               @if (quotation.supplierId) {
                 <a class="cell-link" [routerLink]="['/suppliers', quotation.supplierId]" (click)="$event.stopPropagation()">{{ quotation.supplierName }}</a>
@@ -99,9 +99,21 @@
                   <mat-icon>folder</mat-icon>
                   <span>Manage Documents</span>
                 </button>
+                @if (quotation.isLatest !== false) {
+                  <button mat-menu-item type="button" (click)="newVersion(quotation)" [disabled]="deletingId != null">
+                    <mat-icon>library_add</mat-icon>
+                    <span>New version</span>
+                  </button>
+                }
+                @if ((quotation.totalVersions ?? 1) > 1) {
+                  <button mat-menu-item type="button" (click)="viewHistory(quotation)" [disabled]="deletingId != null">
+                    <mat-icon>history</mat-icon>
+                    <span>View Version History</span>
+                  </button>
+                }
                 <button mat-menu-item type="button" (click)="edit(quotation)" [disabled]="deletingId != null">
-                  <mat-icon>edit</mat-icon>
-                  <span>Edit</span>
+                  <mat-icon>{{ quotation.isLatest === false ? 'visibility' : 'edit' }}</mat-icon>
+                  <span>{{ quotation.isLatest === false ? 'View' : 'Edit' }}</span>
                 </button>
                 <button mat-menu-item type="button" class="danger" (click)="remove(quotation)" [disabled]="deletingId != null">
                   <mat-icon>delete</mat-icon>
@@ -123,7 +135,7 @@
                 } @else {
                 <div class="line-row heading">
                   <label class="line-check">
-                    <input type="checkbox" [checked]="allLinesSelected(quotation.id)" [indeterminate]="someLinesSelected(quotation.id)" (change)="toggleAllLines(quotation.id, $any($event.target).checked)" aria-label="Select all line items" />
+                    <input type="checkbox" [checked]="allLinesSelected(quotation.id)" [indeterminate]="someLinesSelected(quotation.id)" [disabled]="quotation.isLatest === false" (change)="toggleAllLines(quotation.id, $any($event.target).checked)" aria-label="Select all line items" />
                   </label>
                   <span>DSN No</span>
                   <span>Part No</span>
@@ -139,7 +151,7 @@
                 @for (line of lineItems(quotation.id); track line.id) {
                   <div class="line-row selectable" (click)="onLineClick(line.id, $event)">
                     <label class="line-check">
-                      <input type="checkbox" [checked]="lineSelected(line.id)" (change)="toggleLine(line.id, $any($event.target).checked)" [attr.aria-label]="'Select ' + (line.partNo || line.dsnNo || 'line item')" />
+                      <input type="checkbox" [checked]="lineSelected(line.id)" [disabled]="quotation.isLatest === false" (change)="toggleLine(line.id, $any($event.target).checked)" [attr.aria-label]="'Select ' + (line.partNo || line.dsnNo || 'line item')" />
                     </label>
                     <span>{{ line.dsnNo || '—' }}</span>
                     <span>{{ line.partNo || '—' }}</span>

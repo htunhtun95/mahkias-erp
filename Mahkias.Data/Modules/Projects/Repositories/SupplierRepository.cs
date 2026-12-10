@@ -21,7 +21,7 @@ namespace Mahkias.Data.Modules.Projects.Repositories
             using var command = new SqlCommand(@"
 SELECT S.Id, S.Name, S.Reference, S.CreatedAt, S.ModifiedAt, COUNT(Q.Id) AS QuotationCount
 FROM projects.Suppliers S
-LEFT JOIN projects.Quotations Q ON Q.SupplierId = S.Id AND Q.IsDeleted = 0
+LEFT JOIN projects.Quotations Q ON Q.SupplierId = S.Id AND Q.IsDeleted = 0 AND Q.IsLatest = 1
 WHERE S.IsDeleted = 0
   AND (@Search = N''
    OR S.Name LIKE @Like
@@ -57,6 +57,7 @@ SELECT S.Id, S.Name, S.Reference, S.CreatedAt, S.ModifiedAt,
         FROM projects.Quotations Q
         WHERE Q.SupplierId = S.Id
           AND Q.IsDeleted = 0
+          AND Q.IsLatest = 1
           AND (
                 NOT EXISTS (SELECT 1 FROM projects.QuotationProjects QP WHERE QP.QuotationId = Q.Id)
                 OR EXISTS (
@@ -66,14 +67,14 @@ SELECT S.Id, S.Name, S.Reference, S.CreatedAt, S.ModifiedAt,
                     WHERE QP.QuotationId = Q.Id))) AS QuotationCount,
        (SELECT COUNT(DISTINCT QP.ProjectId)
         FROM projects.QuotationProjects QP
-        INNER JOIN projects.Quotations Q ON Q.Id = QP.QuotationId AND Q.IsDeleted = 0
+        INNER JOIN projects.Quotations Q ON Q.Id = QP.QuotationId AND Q.IsDeleted = 0 AND Q.IsLatest = 1
         INNER JOIN projects.Projects P ON P.Id = QP.ProjectId AND P.IsDeleted = 0
         WHERE Q.SupplierId = S.Id) AS ProjectCount
 FROM projects.Suppliers S
 WHERE S.Id = @Id
   AND S.IsDeleted = 0;
 
-SELECT Q.Id, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.QuotedDate, Q.ValidUntil,
+SELECT Q.Id, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.QuotedDate, Q.ValidUntil, Q.VersionNumber, Q.IsLatest,
        (SELECT COUNT(*) FROM projects.QuotationItems I WHERE I.QuotationId = Q.Id) AS ItemCount,
        (SELECT STRING_AGG(P.Name, N', ') WITHIN GROUP (ORDER BY P.Name)
         FROM projects.QuotationProjects QP
@@ -87,6 +88,7 @@ SELECT Q.Id, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.QuotedDate, Q.ValidUnti
 FROM projects.Quotations Q
 WHERE Q.SupplierId = @Id
   AND Q.IsDeleted = 0
+  AND Q.IsLatest = 1
   AND (
         NOT EXISTS (SELECT 1 FROM projects.QuotationProjects QP WHERE QP.QuotationId = Q.Id)
         OR EXISTS (
@@ -98,7 +100,7 @@ ORDER BY Q.CreatedAt DESC, Q.Id DESC;
 
 SELECT QP.QuotationId, P.Id AS ProjectId, P.Reference, P.Name
 FROM projects.QuotationProjects QP
-INNER JOIN projects.Quotations Q ON Q.Id = QP.QuotationId AND Q.SupplierId = @Id AND Q.IsDeleted = 0
+INNER JOIN projects.Quotations Q ON Q.Id = QP.QuotationId AND Q.SupplierId = @Id AND Q.IsDeleted = 0 AND Q.IsLatest = 1
 INNER JOIN projects.Projects P ON P.Id = QP.ProjectId AND P.IsDeleted = 0
 ORDER BY P.Name, P.Id");
             command.Parameters.AddInt("Id", id);
@@ -134,6 +136,8 @@ ORDER BY P.Name, P.Id");
                             CreatedAt = reader.ReadDateTimeValue("CreatedAt"),
                             QuotedDate = reader.ReadNullableDateTimeValue("QuotedDate"),
                             ValidUntil = reader.ReadNullableDateTimeValue("ValidUntil"),
+                            VersionNumber = reader.ReadIntValue("VersionNumber"),
+                            IsLatest = reader.ReadBooleanValue("IsLatest"),
                             ItemCount = reader.ReadIntValue("ItemCount"),
                             ProjectNames = reader.ReadStringValue("ProjectNames"),
                             ProjectId = reader.IsDBNull(projectOrdinal) ? null : reader.GetInt32(projectOrdinal),

@@ -89,6 +89,10 @@ namespace Mahkias.Core.Modules.Projects.Data.Args
 
         public string Remarks { get; set; }
 
+        public int? QuotationTypeId { get; set; }
+
+        public int? SourceQuotationId { get; set; }
+
         public IReadOnlyList<int> ProjectIds { get; set; }
 
         public IReadOnlyList<QuotationItemWrite> Items { get; set; }

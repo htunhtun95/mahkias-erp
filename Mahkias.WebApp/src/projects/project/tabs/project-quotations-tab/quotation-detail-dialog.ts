@@ -12,6 +12,7 @@ import { quotationQuantity, quotationValidity } from '../../../quotation-terms';
 import { MarkdownViewComponent } from '../../../markdown-view/markdown-view';
 import { formatTags } from '../../../quotation-tags';
 import { usageDetails } from '../../../usage-fields';
+import { QuotationVersionComponent } from '../../../quotation-version/quotation-version';
 import { attachmentIcon, attachmentTone } from '../../../attachment-file';
 
 export interface QuotationDetailDialogData {
@@ -22,7 +23,7 @@ export interface QuotationDetailDialogData {
 @Component({
   selector: 'app-quotation-detail-dialog',
   standalone: true,
-  imports: [MaterialModule, MarkdownViewComponent],
+  imports: [MaterialModule, MarkdownViewComponent, QuotationVersionComponent],
   templateUrl: './quotation-detail-dialog.html',
   styleUrls: ['./quotation-detail-dialog.css', '../../../attachment-files.css'],
 })

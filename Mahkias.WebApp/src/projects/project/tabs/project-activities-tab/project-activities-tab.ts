@@ -570,7 +570,7 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
 
   setDraftPart(activity: Activity, value: string) {
     const draft = this.ensureDraft(activity);
-    const next = applyPartInput(this.partPick(draft), value, this.initialPart(draft));
+    const next = applyPartInput(this.partPick(draft), value);
     this.writePartPick(draft, next);
   }
 
@@ -593,7 +593,7 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
   }
 
   partTitle(activity: Activity): string {
-    return partNumberPreview(this.draft(activity).partNo) || "Use 'or', or '/' between two full part numbers, for alternates. A size such as 1/2 stays in the part number.";
+    return partNumberPreview(this.draft(activity).partNo) || "Use 'or', or '/' for alternates. A slash starts a new part only when the next segment has more than 3 characters (1001-11/B/1001-12/A). A size such as 1/2 stays in the part number.";
   }
 
   fieldInvalid(activity: Activity, field: 'dsnNo' | 'partNo' | 'quantity'): boolean {

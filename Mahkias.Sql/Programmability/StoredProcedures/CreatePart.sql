@@ -38,6 +38,10 @@ BEGIN
         DECLARE @SortOrder INT;
         DECLARE @PartValue NVARCHAR(MAX);
         DECLARE @NewId INT;
+        DECLARE @Created TABLE
+        (
+            PartId INT NOT NULL PRIMARY KEY
+        );
 
         IF (SELECT COUNT(*) FROM @Pieces) > 1
         BEGIN
@@ -56,6 +60,7 @@ BEGIN
                 VALUES (@PartValue);
 
                 SET @NewId = CAST(SCOPE_IDENTITY() AS INT);
+                INSERT INTO @Created (PartId) VALUES (@NewId);
                 IF @Id IS NULL
                 BEGIN
                     SET @Id = @NewId;
@@ -71,6 +76,21 @@ BEGIN
                 BEGIN
                     BREAK;
                 END
+            END
+
+            IF @Error IS NULL
+            BEGIN
+                INSERT INTO projects.PartAlternates (PartId, AlternatePartId)
+                SELECT @Id, Created.PartId
+                FROM @Created AS Created
+                WHERE Created.PartId <> @Id
+                  AND NOT EXISTS
+                  (
+                      SELECT 1
+                      FROM projects.PartAlternates AS Existing
+                      WHERE Existing.PartId = @Id
+                        AND Existing.AlternatePartId = Created.PartId
+                  );
             END
         END
         ELSE

@@ -45,6 +45,10 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
         public DateTime? QuotedDate { get; set; }
 
         public DateTime? ValidUntil { get; set; }
+
+        public int VersionNumber { get; set; }
+
+        public bool IsLatest { get; set; }
     }
 
     public class SupplierDetailResult
@@ -136,6 +140,18 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
 
         public string Remarks { get; set; }
 
+        public int? QuotationTypeId { get; set; }
+
+        public string QuotationType { get; set; }
+
+        public int VersionNumber { get; set; }
+
+        public bool IsLatest { get; set; }
+
+        public int? RootQuotationId { get; set; }
+
+        public int TotalVersions { get; set; }
+
         public int ItemCount { get; set; }
 
         public decimal TotalPrice { get; set; }
@@ -155,6 +171,19 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
         public string ProjectLabel { get; set; }
     }
 
+    public class QuotationVersionItem
+    {
+        public int Id { get; set; }
+
+        public string Code { get; set; }
+
+        public int VersionNumber { get; set; }
+
+        public bool IsLatest { get; set; }
+
+        public DateTime? QuotedDate { get; set; }
+    }
+
     public class QuotationLineResult
     {
         public int Id { get; set; }
@@ -162,6 +191,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
         public string DsnNo { get; set; }
 
         public string PartNo { get; set; }
+
+        public int? PartId { get; set; }
 
         public bool IsAlternativePart { get; set; }
 
@@ -311,6 +342,10 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
         public decimal? BaseTotalPrice { get; set; }
 
         public bool Lowest { get; set; }
+
+        public int VersionNumber { get; set; }
+
+        public bool IsLatest { get; set; }
 
         public DateTime RecordedAt { get; set; }
     }

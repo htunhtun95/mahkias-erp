@@ -179,7 +179,7 @@ export class AddActivityDialog implements AfterViewInit, OnDestroy {
 
   setPart(index: number, value: string) {
     const row = this.rows.at(index);
-    const next = applyPartInput(this.partPick(row), value, AddActivityDialog.blankPart);
+    const next = applyPartInput(this.partPick(row), value);
     row.patchValue(next);
     row.get('partNo')?.markAsDirty();
   }
@@ -373,12 +373,6 @@ export class AddActivityDialog implements AfterViewInit, OnDestroy {
       pickedPartNo: (row.get('pickedPartNo')?.value as string | null) ?? null,
     };
   }
-
-  private static blankPart: PartPickState = {
-    partNo: '',
-    partId: null,
-    pickedPartNo: null,
-  };
 
   private createRow() {
     return this.fb.group({

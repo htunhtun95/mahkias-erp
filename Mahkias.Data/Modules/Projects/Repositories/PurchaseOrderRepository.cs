@@ -708,6 +708,10 @@ WHERE Id = @Id AND IsDeleted = 0;", _connection, transaction);
             {
                 var activityId = item.ActivityId > 0 ? item.ActivityId : null;
                 var quotationId = activityId.HasValue && item.QuotationId > 0 ? item.QuotationId : null;
+                if (quotationId != null)
+                {
+                    await EnsureLatestQuotationAsync(quotationId.Value, transaction, cancellationToken);
+                }
                 if (activityId == null && (string.IsNullOrWhiteSpace(item.DsnNo) || string.IsNullOrWhiteSpace(item.PartNo)))
                 {
                     throw new InvalidOperationException("Each line that is not linked to an activity needs a DSN No and a Part No.");
@@ -785,6 +789,21 @@ WHERE (@ActivityId IS NULL AND NULLIF(LTRIM(RTRIM(@DsnNo)), N'') IS NOT NULL AND
                         ? "Each custom purchase order line needs a DSN No and a Part No."
                         : "Each linked purchase order line needs an activity on this project. A quotation, when set, must still exist.");
                 }
+            }
+        }
+
+        private async Task EnsureLatestQuotationAsync(int quotationId, SqlTransaction transaction, CancellationToken cancellationToken)
+        {
+            using var command = new SqlCommand(@"
+SELECT IsLatest
+FROM projects.Quotations
+WHERE Id = @Id
+  AND IsDeleted = 0", _connection, transaction);
+            command.Parameters.AddInt("Id", quotationId);
+            var value = await command.ExecuteScalarAsync(cancellationToken);
+            if (value == null || value == DBNull.Value || !Convert.ToBoolean(value))
+            {
+                throw new InvalidOperationException("Only the latest quotation version can be used to create a purchase order.");
             }
         }
 

@@ -105,6 +105,7 @@ ORDER BY AP.ActivityId, AP.SortOrder, AP.Id;";
             try
             {
                 transaction = (SqlTransaction)await _connection.BeginTransactionAsync();
+                await LinkCatalogPartsAsync(args.Items, transaction, CancellationToken.None);
                 var id = await ExecuteCreateAsync(args, transaction, CancellationToken.None);
                 if (id <= 0)
                 {
@@ -113,7 +114,6 @@ ORDER BY AP.ActivityId, AP.SortOrder, AP.Id;";
                 }
 
                 await ReplaceChargesAsync(id, args.Charges, transaction, CancellationToken.None);
-                await LinkCatalogPartsAsync(args.Items, transaction, CancellationToken.None);
                 await transaction.CommitAsync();
                 return id;
             }
@@ -146,6 +146,7 @@ ORDER BY AP.ActivityId, AP.SortOrder, AP.Id;";
             try
             {
                 transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken);
+                await LinkCatalogPartsAsync(args.Items, transaction, cancellationToken);
                 var id = await ExecuteCreateAsync(args, transaction, cancellationToken);
                 if (id <= 0)
                 {
@@ -158,7 +159,6 @@ ORDER BY AP.ActivityId, AP.SortOrder, AP.Id;";
                     await LinkUploadedFileAsync(id, attachFile, transaction, cancellationToken);
                 }
 
-                await LinkCatalogPartsAsync(args.Items, transaction, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return id;
             }
@@ -196,6 +196,7 @@ ORDER BY AP.ActivityId, AP.SortOrder, AP.Id;";
             try
             {
                 transaction = (SqlTransaction)await _connection.BeginTransactionAsync(cancellationToken);
+                await LinkCatalogPartsAsync(args.Items, transaction, cancellationToken);
                 var updated = await ExecuteUpdateAsync(quotationId, args, transaction, cancellationToken);
                 if (!updated)
                 {
@@ -208,7 +209,6 @@ ORDER BY AP.ActivityId, AP.SortOrder, AP.Id;";
                     await LinkUploadedFileAsync(quotationId, attachFile, transaction, cancellationToken);
                 }
 
-                await LinkCatalogPartsAsync(args.Items, transaction, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
             }
             catch
@@ -232,19 +232,27 @@ ORDER BY AP.ActivityId, AP.SortOrder, AP.Id;";
             var items = new List<QuotationListItem>();
             using var command = new SqlCommand(@"
 SELECT Q.Id, Q.SupplierId, S.Name AS SupplierName, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-       Q.QuotedDate, Q.ValidUntil,
+       Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
+       (
+           SELECT COUNT(*)
+           FROM projects.Quotations Chain
+           WHERE Chain.IsDeleted = 0
+             AND ISNULL(Chain.RootQuotationId, Chain.Id) = ISNULL(Q.RootQuotationId, Q.Id)
+       ) AS TotalVersions,
        Q.CurrencyId, C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol, Q.ExchangeRate, Q.BaseTotalAmount,
        COUNT(I.Id) AS ItemCount, Q.BaseTotalAmount AS TotalPrice
 FROM projects.Quotations Q
 INNER JOIN projects.QuotationProjects QP ON QP.QuotationId = Q.Id
 INNER JOIN projects.Suppliers S ON S.Id = Q.SupplierId
 INNER JOIN dbo.Currencies C ON C.Id = Q.CurrencyId
+LEFT JOIN projects.ActivityTypes AT ON AT.Id = Q.QuotationTypeId
 LEFT JOIN projects.QuotationItems I ON I.QuotationId = Q.Id
 WHERE QP.ProjectId = @ProjectId
   AND Q.IsDeleted = 0
+  AND Q.IsLatest = 1
   AND S.IsDeleted = 0
 GROUP BY Q.Id, Q.SupplierId, S.Name, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-         Q.QuotedDate, Q.ValidUntil,
+         Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, AT.Name, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
          Q.CurrencyId, C.Code, C.Symbol, Q.ExchangeRate, Q.BaseTotalAmount
 ORDER BY Q.CreatedAt DESC, Q.Id DESC");
             command.Parameters.AddInt("ProjectId", projectId);
@@ -266,6 +274,12 @@ ORDER BY Q.CreatedAt DESC, Q.Id DESC");
                         ModifiedAt = reader.ReadNullableDateTimeValue("ModifiedAt"),
                         QuotedDate = reader.ReadNullableDateTimeValue("QuotedDate"),
                         ValidUntil = reader.ReadNullableDateTimeValue("ValidUntil"),
+                        QuotationTypeId = reader.ReadNullableIntValue("QuotationTypeId"),
+                        QuotationType = reader.ReadNullableStringValue("QuotationType"),
+                        VersionNumber = reader.ReadIntValue("VersionNumber"),
+                        IsLatest = reader.ReadBooleanValue("IsLatest"),
+                        RootQuotationId = reader.ReadNullableIntValue("RootQuotationId"),
+                        TotalVersions = reader.ReadIntValue("TotalVersions"),
                         ItemCount = reader.ReadIntValue("ItemCount"),
                         TotalPrice = reader.GetDecimal(reader.GetOrdinal("TotalPrice")),
                         CurrencyId = reader.ReadIntValue("CurrencyId"),
@@ -297,6 +311,12 @@ ORDER BY Q.CreatedAt DESC, Q.Id DESC");
                 ModifiedAt = reader.ReadNullableDateTimeValue("ModifiedAt"),
                 QuotedDate = reader.ReadNullableDateTimeValue("QuotedDate"),
                 ValidUntil = reader.ReadNullableDateTimeValue("ValidUntil"),
+                QuotationTypeId = reader.ReadNullableIntValue("QuotationTypeId"),
+                QuotationType = reader.ReadNullableStringValue("QuotationType"),
+                VersionNumber = reader.ReadIntValue("VersionNumber"),
+                IsLatest = reader.ReadBooleanValue("IsLatest"),
+                RootQuotationId = reader.ReadNullableIntValue("RootQuotationId"),
+                TotalVersions = reader.ReadIntValue("TotalVersions"),
                 ItemCount = reader.ReadIntValue("ItemCount"),
                 TotalPrice = reader.GetDecimal(reader.GetOrdinal("TotalPrice")),
                 CurrencyId = reader.ReadIntValue("CurrencyId"),
@@ -326,7 +346,13 @@ ORDER BY Q.CreatedAt DESC, Q.Id DESC");
             var items = new List<QuotationListItem>();
             using var command = new SqlCommand(@"
 SELECT Q.Id, Q.SupplierId, S.Name AS SupplierName, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-       Q.QuotedDate, Q.ValidUntil,
+       Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
+       (
+           SELECT COUNT(*)
+           FROM projects.Quotations Chain
+           WHERE Chain.IsDeleted = 0
+             AND ISNULL(Chain.RootQuotationId, Chain.Id) = ISNULL(Q.RootQuotationId, Q.Id)
+       ) AS TotalVersions,
        Q.CurrencyId, C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol, Q.ExchangeRate,
        COUNT(I.Id) AS ItemCount, Q.BaseTotalAmount AS TotalPrice, Q.BaseTotalAmount,
        ProjectIds = (
@@ -344,8 +370,10 @@ SELECT Q.Id, Q.SupplierId, S.Name AS SupplierName, Q.Code, Q.SupplierReference, 
 FROM projects.Quotations Q
 INNER JOIN projects.Suppliers S ON S.Id = Q.SupplierId
 INNER JOIN dbo.Currencies C ON C.Id = Q.CurrencyId
+LEFT JOIN projects.ActivityTypes AT ON AT.Id = Q.QuotationTypeId
 LEFT JOIN projects.QuotationItems I ON I.QuotationId = Q.Id
 WHERE Q.IsDeleted = 0
+  AND Q.IsLatest = 1
   AND S.IsDeleted = 0
   AND (
       NOT EXISTS (SELECT 1 FROM projects.QuotationProjects QP WHERE QP.QuotationId = Q.Id)
@@ -357,7 +385,7 @@ WHERE Q.IsDeleted = 0
       )
   )
 GROUP BY Q.Id, Q.SupplierId, S.Name, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-         Q.QuotedDate, Q.ValidUntil,
+         Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, AT.Name, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
          Q.CurrencyId, C.Code, C.Symbol, Q.ExchangeRate, Q.BaseTotalAmount
 ORDER BY TRY_CONVERT(bigint, SUBSTRING(Q.Code, NULLIF(PATINDEX(N'%[0-9]%', Q.Code), 0), 20)) DESC,
          Q.Code DESC, Q.Id DESC", _connection);
@@ -378,16 +406,62 @@ ORDER BY TRY_CONVERT(bigint, SUBSTRING(Q.Code, NULLIF(PATINDEX(N'%[0-9]%', Q.Cod
             return items;
         }
 
+        public async Task<IReadOnlyList<QuotationVersionItem>> ListVersionsAsync(int quotationId)
+        {
+            var items = new List<QuotationVersionItem>();
+            using var command = new SqlCommand(@"
+SELECT Q.Id, Q.Code, Q.VersionNumber, Q.IsLatest, Q.QuotedDate
+FROM projects.Quotations Q
+WHERE Q.IsDeleted = 0
+  AND ISNULL(Q.RootQuotationId, Q.Id) = (
+      SELECT ISNULL(Source.RootQuotationId, Source.Id)
+      FROM projects.Quotations Source
+      WHERE Source.Id = @Id
+        AND Source.IsDeleted = 0
+  )
+ORDER BY Q.VersionNumber, Q.Id", _connection);
+            command.Parameters.AddInt("Id", quotationId);
+            _connection.Open();
+            try
+            {
+                using var reader = await command.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    items.Add(new QuotationVersionItem
+                    {
+                        Id = reader.ReadIntValue("Id"),
+                        Code = reader.ReadStringValue("Code"),
+                        VersionNumber = reader.ReadIntValue("VersionNumber"),
+                        IsLatest = reader.ReadBooleanValue("IsLatest"),
+                        QuotedDate = reader.ReadNullableDateTimeValue("QuotedDate"),
+                    });
+                }
+            }
+            finally
+            {
+                _connection.Close();
+            }
+
+            return items;
+        }
+
         public async Task<QuotationDetailResult> GetDetailAsync(int quotationId)
         {
             QuotationDetailResult detail = null;
             using var command = new SqlCommand(@"
 SELECT Q.Id, Q.SupplierId, S.Name AS SupplierName, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-       Q.QuotedDate, Q.ValidUntil, Q.Remarks,
+       Q.QuotedDate, Q.ValidUntil, Q.Remarks, Q.QuotationTypeId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
+       (
+           SELECT COUNT(*)
+           FROM projects.Quotations Chain
+           WHERE Chain.IsDeleted = 0
+             AND ISNULL(Chain.RootQuotationId, Chain.Id) = ISNULL(Q.RootQuotationId, Q.Id)
+       ) AS TotalVersions,
        Q.CurrencyId, C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol, Q.ExchangeRate, Q.BaseTotalAmount
 FROM projects.Quotations Q
 INNER JOIN projects.Suppliers S ON S.Id = Q.SupplierId
 INNER JOIN dbo.Currencies C ON C.Id = Q.CurrencyId
+LEFT JOIN projects.ActivityTypes AT ON AT.Id = Q.QuotationTypeId
 WHERE Q.Id = @Id
   AND Q.IsDeleted = 0;
 
@@ -396,7 +470,7 @@ SELECT I.Id, COALESCE(NULLIF(LTRIM(RTRIM(I.DsnNo)), N''), A.DSNNo) AS DsnNo,
            WHEN I.IsAlternativePart = 1 AND NULLIF(LTRIM(RTRIM(AP.AlternativePartNo)), N'') IS NOT NULL THEN AP.AlternativePartNo
            ELSE I.PartNo
        END AS PartNo,
-       I.IsAlternativePart, I.PartDescription,
+       I.PartId, I.IsAlternativePart, I.PartDescription,
        I.Condition, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, U.Name AS Unit, I.LeadTime, I.MinimumQty,
        I.UnitPrice, I.Quantity, I.TotalPrice, I.CurrencyId, C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol,
        I.ExchangeRate, I.BaseUnitPrice, I.BaseTotalPrice, I.ActivityId, A.DSNNo AS ActivityDsn, A.PartNo AS ActivityPart,
@@ -434,6 +508,12 @@ ORDER BY SortOrder, Id;", _connection);
                         QuotedDate = reader.ReadNullableDateTimeValue("QuotedDate"),
                         ValidUntil = reader.ReadNullableDateTimeValue("ValidUntil"),
                         Remarks = reader.ReadNullableStringValue("Remarks"),
+                        QuotationTypeId = reader.ReadNullableIntValue("QuotationTypeId"),
+                        QuotationType = reader.ReadNullableStringValue("QuotationType"),
+                        VersionNumber = reader.ReadIntValue("VersionNumber"),
+                        IsLatest = reader.ReadBooleanValue("IsLatest"),
+                        RootQuotationId = reader.ReadNullableIntValue("RootQuotationId"),
+                        TotalVersions = reader.ReadIntValue("TotalVersions"),
                         CurrencyId = reader.ReadIntValue("CurrencyId"),
                         CurrencyCode = reader.ReadStringValue("CurrencyCode"),
                         CurrencySymbol = reader.ReadStringValue("CurrencySymbol"),
@@ -454,6 +534,7 @@ ORDER BY SortOrder, Id;", _connection);
                             Id = reader.ReadIntValue("Id"),
                             DsnNo = reader.ReadStringValue("DsnNo"),
                             PartNo = reader.ReadStringValue("PartNo"),
+                            PartId = reader.ReadNullableIntValue("PartId"),
                             IsAlternativePart = reader.ReadBooleanValue("IsAlternativePart"),
                             Description = reader.ReadStringValue("PartDescription"),
                             Condition = reader.ReadStringValue("Condition"),
@@ -586,7 +667,7 @@ ProjectItems AS (
            I.UnitPrice, I.TotalPrice,
            COALESCE(I.BaseUnitPrice, I.UnitPrice) AS BaseUnitPrice,
            COALESCE(I.BaseTotalPrice, I.TotalPrice) AS BaseTotalPrice,
-           C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol,
+           C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol, Q.VersionNumber, Q.IsLatest,
            RecordedAt = (SELECT MAX(v) FROM (VALUES (I.CreatedAt), (I.ModifiedAt), (Q.CreatedAt), (Q.ModifiedAt)) AS Stamp(v)),
            DsnKey = LOWER(LTRIM(RTRIM(I.DsnNo))),
            PartKey = LOWER(LTRIM(RTRIM(I.PartNo)))
@@ -604,7 +685,7 @@ ProjectItems AS (
 DsnMatched AS (
     SELECT A.Id AS ActivityId, I.SupplierId, I.QuotationId, I.ItemId, I.QuotationRef, I.SupplierName, I.SupplierQuotationRef,
            I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
-           I.UnitPrice, I.TotalPrice, I.BaseUnitPrice, I.BaseTotalPrice, I.CurrencyCode, I.CurrencySymbol, I.RecordedAt,
+           I.UnitPrice, I.TotalPrice, I.BaseUnitPrice, I.BaseTotalPrice, I.CurrencyCode, I.CurrencySymbol, I.VersionNumber, I.IsLatest, I.RecordedAt,
            CASE WHEN AF.ActivityId IS NOT NULL THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS AlternativePart
     FROM ProjectActivities A
     INNER JOIN ProjectItems I
@@ -621,7 +702,7 @@ DsnMatched AS (
 AltMatched AS (
     SELECT A.Id AS ActivityId, I.SupplierId, I.QuotationId, I.ItemId, I.QuotationRef, I.SupplierName, I.SupplierQuotationRef,
            I.PartNo, I.Description, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Condition, I.Unit, I.LeadTime, I.MinimumQty, I.Quantity, I.QuotedDate, I.ValidUntil,
-           I.UnitPrice, I.TotalPrice, I.BaseUnitPrice, I.BaseTotalPrice, I.CurrencyCode, I.CurrencySymbol, I.RecordedAt,
+           I.UnitPrice, I.TotalPrice, I.BaseUnitPrice, I.BaseTotalPrice, I.CurrencyCode, I.CurrencySymbol, I.VersionNumber, I.IsLatest, I.RecordedAt,
            CASE WHEN AF.ActivityId IS NOT NULL THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS AlternativePart
     FROM ProjectActivities A
     INNER JOIN (SELECT DISTINCT ActivityId, AltKey FROM AltParts) AP ON AP.ActivityId = A.Id
@@ -643,7 +724,7 @@ Ranked AS (
     FROM Matched
 )
 SELECT ActivityId, SupplierId, ItemId, QuotationId, QuotationRef, SupplierName, SupplierQuotationRef, PartNo, Description, SerialNo, TSN, TSO, CSN, CSO, Remarks, ARC, Tags, AdditionalInfo, Condition, Unit, LeadTime, MinimumQty, Quantity, QuotedDate, ValidUntil, AlternativePart,
-       UnitPrice, TotalPrice, CurrencyCode, CurrencySymbol, BaseUnitPrice, BaseTotalPrice, RecordedAt,
+       UnitPrice, TotalPrice, CurrencyCode, CurrencySymbol, BaseUnitPrice, BaseTotalPrice, VersionNumber, IsLatest, RecordedAt,
        CASE WHEN QuoteRank = 1 THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS Lowest
 FROM Ranked
 ORDER BY ActivityId, QuoteRank, QuotationId", _connection);
@@ -689,6 +770,8 @@ ORDER BY ActivityId, QuoteRank, QuotationId", _connection);
                         BaseUnitPrice = reader.ReadNullableDecimalValue("BaseUnitPrice"),
                         BaseTotalPrice = reader.ReadNullableDecimalValue("BaseTotalPrice"),
                         Lowest = reader.ReadBooleanValue("Lowest"),
+                        VersionNumber = reader.ReadIntValue("VersionNumber"),
+                        IsLatest = reader.ReadBooleanValue("IsLatest"),
                         RecordedAt = reader.ReadDateTimeValue("RecordedAt"),
                     });
                 }
@@ -708,12 +791,15 @@ ORDER BY ActivityId, QuoteRank, QuotationId", _connection);
                 _connection.Close();
             }
 
+            await EnsureLatestWritableAsync(quotationId);
+
             await _connection.OpenAsync();
             await EnsureQuotedIdentifierAsync(_connection, null, CancellationToken.None);
             SqlTransaction transaction = null;
             try
             {
                 transaction = (SqlTransaction)await _connection.BeginTransactionAsync();
+                await LinkCatalogPartsAsync(args.Items, transaction, CancellationToken.None);
                 var updated = await ExecuteUpdateAsync(quotationId, args, transaction, CancellationToken.None);
                 if (!updated)
                 {
@@ -723,7 +809,6 @@ ORDER BY ActivityId, QuoteRank, QuotationId", _connection);
 
                 await ReplaceChargesAsync(quotationId, args.Charges, transaction, CancellationToken.None);
                 await ReplaceProjectLinksAsync(quotationId, args.ProjectIds, transaction, CancellationToken.None);
-                await LinkCatalogPartsAsync(args.Items, transaction, CancellationToken.None);
                 await transaction.CommitAsync();
                 return true;
             }
@@ -746,9 +831,32 @@ ORDER BY ActivityId, QuoteRank, QuotationId", _connection);
         public async Task<bool> DeleteAsync(int quotationId)
         {
             using var command = new SqlCommand(@"
+DECLARE @Root INT;
+DECLARE @WasLatest BIT;
+SELECT @Root = ISNULL(RootQuotationId, Id), @WasLatest = IsLatest
+FROM projects.Quotations
+WHERE Id = @Id AND IsDeleted = 0;
+
 UPDATE projects.Quotations
 SET IsDeleted = 1, DeletedAt = GETUTCDATE(), DeletedBy = NULL
-WHERE Id = @Id AND IsDeleted = 0", _connection);
+WHERE Id = @Id AND IsDeleted = 0;
+
+IF @@ROWCOUNT > 0 AND @WasLatest = 1
+BEGIN
+    ;WITH Remaining AS (
+        SELECT TOP (1) Id
+        FROM projects.Quotations
+        WHERE IsDeleted = 0
+          AND ISNULL(RootQuotationId, Id) = @Root
+        ORDER BY VersionNumber DESC, Id DESC
+    )
+    UPDATE Q
+    SET IsLatest = CASE WHEN Q.Id = Remaining.Id THEN 1 ELSE 0 END
+    FROM projects.Quotations AS Q
+    CROSS JOIN Remaining
+    WHERE Q.IsDeleted = 0
+      AND ISNULL(Q.RootQuotationId, Q.Id) = @Root;
+END", _connection);
             command.Parameters.AddInt("Id", quotationId);
             _connection.Open();
             try
@@ -949,8 +1057,15 @@ WHERE Id = @QuotationId;", _connection, transaction);
                 CommandType = CommandType.StoredProcedure
             };
             BindCreate(command, args);
-            var id = await command.ExecuteScalarAsync(cancellationToken);
-            return id == null || id == DBNull.Value ? 0 : Convert.ToInt32(id);
+            try
+            {
+                var id = await command.ExecuteScalarAsync(cancellationToken);
+                return id == null || id == DBNull.Value ? 0 : Convert.ToInt32(id);
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                throw new InvalidOperationException("Enter one part number. Alternate parts are not used on quotations.");
+            }
         }
 
         private async Task<bool> ExecuteCreateDocumentAsync(CreateQuotationDocumentArgs args, SqlTransaction transaction, CancellationToken cancellationToken)
@@ -990,6 +1105,34 @@ WHERE Id = @QuotationId;", _connection, transaction);
             }
         }
 
+        private async Task EnsureLatestWritableAsync(int quotationId)
+        {
+            using var command = new SqlCommand(@"
+SELECT IsLatest
+FROM projects.Quotations
+WHERE Id = @Id
+  AND IsDeleted = 0", _connection);
+            command.Parameters.AddInt("Id", quotationId);
+            _connection.Open();
+            try
+            {
+                var value = await command.ExecuteScalarAsync();
+                if (value == null || value == DBNull.Value)
+                {
+                    throw new InvalidOperationException("The quotation could not be saved.");
+                }
+
+                if (!Convert.ToBoolean(value))
+                {
+                    throw new InvalidOperationException("Older quotation versions are read-only.");
+                }
+            }
+            finally
+            {
+                _connection.Close();
+            }
+        }
+
         private async Task<bool> ExecuteUpdateAsync(int quotationId, CreateQuotationArgs args, SqlTransaction transaction, CancellationToken cancellationToken)
         {
             await EnsureQuotedIdentifierAsync(_connection, transaction, cancellationToken);
@@ -1004,10 +1147,18 @@ WHERE Id = @QuotationId;", _connection, transaction);
             command.Parameters.AddNullableDateTime("QuotedDate", args.QuotedDate);
             command.Parameters.AddNullableDateTime("ValidUntil", args.ValidUntil);
             command.Parameters.AddNVarCharMax("Remarks", NullIfBlank(args.Remarks), false);
+            command.Parameters.AddNullableInt("QuotationTypeId", args.QuotationTypeId);
             command.Parameters.AddTable("Items", ItemTable(args.Items), "dbo.DefaultGenericTableType");
             command.Parameters.AddTable("AdditionalInfo", AdditionalInfoTable(args.Items), "dbo.LongTextListType");
-            var updated = await command.ExecuteScalarAsync(cancellationToken);
-            return updated != null && updated != DBNull.Value && Convert.ToInt32(updated) > 0;
+            try
+            {
+                var updated = await command.ExecuteScalarAsync(cancellationToken);
+                return updated != null && updated != DBNull.Value && Convert.ToInt32(updated) > 0;
+            }
+            catch (SqlException ex) when (ex.Number == 51000)
+            {
+                throw new InvalidOperationException("Enter one part number. Alternate parts are not used on quotations.");
+            }
         }
 
         private async Task<bool> ExecuteUpdateDocumentAsync(UpdateQuotationDocumentArgs args, SqlTransaction transaction, CancellationToken cancellationToken)
@@ -1055,6 +1206,8 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
             command.Parameters.AddNullableDateTime("QuotedDate", args.QuotedDate);
             command.Parameters.AddNullableDateTime("ValidUntil", args.ValidUntil);
             command.Parameters.AddNVarCharMax("Remarks", NullIfBlank(args.Remarks), false);
+            command.Parameters.AddNullableInt("QuotationTypeId", args.QuotationTypeId);
+            command.Parameters.AddNullableInt("SourceQuotationId", args.SourceQuotationId);
             command.Parameters.AddTable("ProjectIds", ProjectIdTable(args.ProjectIds), "dbo.NumberTableType");
             command.Parameters.AddTable("Items", ItemTable(args.Items), "dbo.DefaultGenericTableType");
             command.Parameters.AddTable("AdditionalInfo", AdditionalInfoTable(args.Items), "dbo.LongTextListType");
@@ -1106,6 +1259,7 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
                     NumericValue5 = item.CurrencyId,
                     NumericValue6 = item.MinimumQty,
                     NumericValue7 = item.ActivityTypeId,
+                    NumericValue9 = item.PartId,
                     DecimalValue1 = item.UnitPrice,
                     DecimalValue2 = item.TotalPrice
                 })
@@ -1189,7 +1343,11 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
                 command.Parameters.AddNVarCharMax("Description", string.IsNullOrWhiteSpace(item.PartDescription) ? null : item.PartDescription.Trim(), false);
                 try
                 {
-                    await command.ExecuteNonQueryAsync(cancellationToken);
+                    var resolved = await command.ExecuteScalarAsync(cancellationToken);
+                    if (resolved != null && resolved != DBNull.Value)
+                    {
+                        item.PartId = Convert.ToInt32(resolved);
+                    }
                 }
                 catch (SqlException ex) when (ex.Number == 51000)
                 {

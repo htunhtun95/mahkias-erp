@@ -116,5 +116,20 @@ BEGIN
             INSERT INTO projects.PartDescriptions (PartId, Description)
             VALUES (@TargetId, @Text);
         END
+
+        IF @ResolvedPartId IS NOT NULL
+           AND @TargetId IS NOT NULL
+           AND @TargetId <> @ResolvedPartId
+           AND NOT EXISTS
+           (
+               SELECT 1
+               FROM projects.PartAlternates
+               WHERE PartId = @ResolvedPartId
+                 AND AlternatePartId = @TargetId
+           )
+        BEGIN
+            INSERT INTO projects.PartAlternates (PartId, AlternatePartId)
+            VALUES (@ResolvedPartId, @TargetId);
+        END
     END
 END

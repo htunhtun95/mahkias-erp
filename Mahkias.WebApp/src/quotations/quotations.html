@@ -73,7 +73,7 @@
             (click)="openDetails(quotation, $event)"
             (keydown.enter)="openDetails(quotation, $event)"
           >
-            <span class="code">{{ quotation.code }}</span>
+            <span class="code">{{ quotation.code }}<app-quotation-version [versionNumber]="quotation.versionNumber" [showState]="false" /></span>
             <span class="supplier-cell">
               @if (quotation.supplierId) {
                 <a class="cell-link" [routerLink]="['/suppliers', quotation.supplierId]" (click)="$event.stopPropagation()">{{ quotation.supplierName }}</a>
@@ -118,6 +118,18 @@
                 }
               </button>
               <mat-menu #quotationMenu="matMenu" class="activity-row-menu">
+                @if (quotation.isLatest !== false) {
+                  <button mat-menu-item type="button" (click)="newVersion($event, quotation)" [disabled]="isDeleting">
+                    <mat-icon>library_add</mat-icon>
+                    <span>New version</span>
+                  </button>
+                }
+                @if ((quotation.totalVersions ?? 1) > 1) {
+                  <button mat-menu-item type="button" (click)="viewHistory($event, quotation)" [disabled]="isDeleting">
+                    <mat-icon>history</mat-icon>
+                    <span>View Version History</span>
+                  </button>
+                }
                 <button mat-menu-item type="button" class="danger" (click)="remove($event, quotation)" [disabled]="isDeleting">
                   <mat-icon>delete</mat-icon>
                   <span>Delete</span>

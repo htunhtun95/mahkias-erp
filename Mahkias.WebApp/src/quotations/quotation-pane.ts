@@ -20,10 +20,12 @@ export function openQuotationEditor(
     projectId: number | null;
     activities: Activity[];
     quotation?: QuotationDetail;
+    versionOf?: QuotationDetail;
+    readOnly?: boolean;
     projectLabel?: string | null;
     lockProject?: boolean;
   },
-): MatDialogRef<CreateQuotationDialogComponent, boolean> {
+): MatDialogRef<CreateQuotationDialogComponent, boolean | number> {
   return dialog.open(CreateQuotationDialogComponent, {
     ...pane,
     backdropClass: 'quotation-create-backdrop',

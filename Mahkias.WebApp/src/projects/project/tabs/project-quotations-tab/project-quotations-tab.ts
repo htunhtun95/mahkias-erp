@@ -12,6 +12,7 @@ import { PurchaseOrderDialogComponent, PurchaseOrderPresetLine } from '../../../
 import { PurchaseOrderSync } from '../../../purchase-order-sync';
 import { documentAccept, openDocumentLibrary } from '../../../document-library-dialog/document-library-dialog';
 import { QuotationDetailDialog } from './quotation-detail-dialog';
+import { QuotationVersionHistoryDialog } from '../../../quotation-version-history/quotation-version-history-dialog';
 import { QuotationSync } from '../../../quotation-sync';
 import { formatMoney } from '../../../money-format';
 import { leadTimeLabel, leadTimeText } from '../../../lead-time';
@@ -19,11 +20,12 @@ import { pricedQuantity, quotationQuantity, quotationValidity } from '../../../q
 import { MarkdownViewComponent } from '../../../markdown-view/markdown-view';
 import { formatTags } from '../../../quotation-tags';
 import { usageDetails } from '../../../usage-fields';
+import { QuotationVersionComponent } from '../../../quotation-version/quotation-version';
 
 @Component({
   selector: 'app-project-quotations-tab',
   standalone: true,
-  imports: [MaterialModule, RouterModule, MarkdownViewComponent],
+  imports: [MaterialModule, RouterModule, MarkdownViewComponent, QuotationVersionComponent],
   templateUrl: './project-quotations-tab.html',
   styleUrl: './project-quotations-tab.css',
 })
@@ -155,6 +157,24 @@ export class ProjectQuotationsTabComponent implements OnChanges, OnDestroy {
     this.openDetails(quotation);
   }
 
+  viewHistory(quotation: QuotationListItem) {
+    if ((quotation.totalVersions ?? 1) <= 1 || this.deletingId != null) {
+      return;
+    }
+    this.dialog.open(QuotationVersionHistoryDialog, {
+      disableClose: true,
+      width: '100vw',
+      maxWidth: '100vw',
+      minWidth: '100vw',
+      height: '100vh',
+      maxHeight: '100vh',
+      panelClass: ['add-project-dialog-panel', 'quotation-dialog-panel', 'po-new-panel', 'app-dialog-pane'],
+      backdropClass: 'add-project-dialog-backdrop',
+      autoFocus: 'first-tabbable',
+      data: { quotationId: quotation.id },
+    });
+  }
+
   openDetails(quotation: QuotationListItem) {
     if (!this.project || this.deletingId != null) {
       return;
@@ -200,12 +220,20 @@ export class ProjectQuotationsTabComponent implements OnChanges, OnDestroy {
   }
 
   toggleLine(id: number, checked: boolean) {
+    if (checked && !this.lineCanOrder(id)) {
+      this.selectionError = 'Only the latest quotation version can be used to create a purchase order.';
+      return;
+    }
     if (checked) {
       this.selectedLineIds.add(id);
     } else {
       this.selectedLineIds.delete(id);
     }
     this.selectionError = '';
+  }
+
+  private lineCanOrder(id: number): boolean {
+    return this.quotations.every((quotation) => quotation.isLatest !== false || !this.lineItems(quotation.id).some((line) => line.id === id));
   }
 
   onLineClick(id: number, event: MouseEvent) {
@@ -216,6 +244,11 @@ export class ProjectQuotationsTabComponent implements OnChanges, OnDestroy {
   }
 
   toggleAllLines(quotationId: number, checked: boolean) {
+    const quotation = this.quotations.find((item) => item.id === quotationId);
+    if (checked && quotation?.isLatest === false) {
+      this.selectionError = 'Only the latest quotation version can be used to create a purchase order.';
+      return;
+    }
     for (const line of this.lineItems(quotationId)) {
       this.toggleLine(line.id, checked);
     }
@@ -326,6 +359,10 @@ export class ProjectQuotationsTabComponent implements OnChanges, OnDestroy {
         if (!this.selectedLineIds.has(line.id)) {
           continue;
         }
+        if (quotation.isLatest === false) {
+          this.selectionError = 'Only the latest quotation version can be used to create a purchase order.';
+          return null;
+        }
         if (!line.activityId) {
           this.selectionError = 'Every selected line needs an activity before it can go on a purchase order.';
           return null;
@@ -390,7 +427,15 @@ export class ProjectQuotationsTabComponent implements OnChanges, OnDestroy {
     });
   }
 
+  newVersion(quotation: QuotationListItem) {
+    this.openEditor(quotation, true);
+  }
+
   edit(quotation: QuotationListItem) {
+    this.openEditor(quotation, false);
+  }
+
+  private openEditor(quotation: QuotationListItem, asVersion: boolean) {
     if (!this.project || this.deletingId != null) {
       return;
     }
@@ -411,7 +456,9 @@ export class ProjectQuotationsTabComponent implements OnChanges, OnDestroy {
             lockProject: true,
             projectLabel: [this.project?.reference, this.project?.name].filter((part) => !!part?.trim()).join(' · '),
             activities: this.project!.activities ?? [],
-            quotation: detail,
+            quotation: asVersion ? undefined : detail,
+            versionOf: asVersion ? detail : undefined,
+            readOnly: !asVersion && detail.isLatest === false,
           },
         });
         ref.afterClosed().subscribe((saved) => {

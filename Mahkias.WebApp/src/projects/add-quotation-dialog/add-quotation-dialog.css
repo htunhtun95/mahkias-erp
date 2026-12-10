@@ -262,7 +262,9 @@ select {
 }
 
 label.invalid input,
-label.invalid input:focus {
+label.invalid input:focus,
+label.invalid select,
+label.invalid select:focus {
   border-color: var(--field-invalid);
   background: #fff;
   box-shadow: var(--field-invalid-ring);

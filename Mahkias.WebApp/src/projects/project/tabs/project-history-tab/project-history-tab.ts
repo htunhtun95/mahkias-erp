@@ -47,6 +47,8 @@ export class ProjectHistoryTabComponent implements OnChanges {
         return 'Activity removed';
       case 'QuotationCreated':
         return 'Quotation created';
+      case 'QuotationVersionCreated':
+        return 'New version';
       case 'QuotationUpdated':
         return 'Quotation updated';
       case 'QuotationDeleted':

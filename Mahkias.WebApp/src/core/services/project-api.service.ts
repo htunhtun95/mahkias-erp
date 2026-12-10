@@ -283,6 +283,8 @@ export interface SupplierQuotation {
   createdAt?: string | null;
   quotedDate?: string | null;
   validUntil?: string | null;
+  versionNumber?: number | null;
+  isLatest?: boolean | null;
 }
 
 export interface SupplierDetail extends Supplier {
@@ -321,6 +323,12 @@ export interface QuotationListItem {
   quotedDate?: string | null;
   validUntil?: string | null;
   remarks?: string | null;
+  quotationTypeId?: number | null;
+  quotationType?: string | null;
+  versionNumber?: number | null;
+  isLatest?: boolean | null;
+  rootQuotationId?: number | null;
+  totalVersions?: number | null;
   itemCount: number;
   totalPrice: number;
   currencyId?: number | null;
@@ -348,6 +356,7 @@ export interface QuotationLine {
   id: number;
   dsnNo?: string | null;
   partNo?: string | null;
+  partId?: number | null;
   isAlternativePart?: boolean;
   description?: string | null;
   condition?: string | null;
@@ -391,6 +400,14 @@ export interface QuotationCharge {
 export interface QuotationChargeInput {
   name: string;
   amount: number;
+}
+
+export interface QuotationVersionSummary {
+  id: number;
+  code: string;
+  versionNumber: number;
+  isLatest: boolean;
+  quotedDate?: string | null;
 }
 
 export interface QuotationDetail extends QuotationListItem {
@@ -452,6 +469,8 @@ export interface ActivityQuotationLink {
   minimumQty?: number | null;
   quotedDate?: string | null;
   validUntil?: string | null;
+  versionNumber?: number | null;
+  isLatest?: boolean | null;
   quantity?: number | null;
   alternativePart?: boolean;
   unitPrice?: number | null;
@@ -1191,6 +1210,10 @@ export class ProjectApiService {
     return this.http.get<QuotationDetail>(`${this.baseUrl}/quotations/${id}`);
   }
 
+  quotationVersions(id: number) {
+    return this.http.get<QuotationVersionSummary[]>(`${this.baseUrl}/quotations/${id}/versions`);
+  }
+
   quotationLinks(projectId: number) {
     return this.cached(`${projectId}:links`, () => this.http.get<ActivityQuotationLink[]>(`${this.baseUrl}/projects/${projectId}/quotation-links`));
   }
@@ -1220,6 +1243,7 @@ export class ProjectApiService {
     quotedDate?: string | null;
     validUntil?: string | null;
     remarks?: string | null;
+    quotationTypeId?: number | null;
     items: QuotationItemInput[];
     charges?: QuotationChargeInput[];
   }) {
@@ -1242,6 +1266,8 @@ export class ProjectApiService {
     quotedDate?: string | null;
     validUntil?: string | null;
     remarks?: string | null;
+    quotationTypeId?: number | null;
+    sourceQuotationId?: number | null;
     items: QuotationItemInput[];
     charges?: QuotationChargeInput[];
     duplicateHandling?: 'merge' | 'choose' | 'separate';
@@ -1258,6 +1284,7 @@ export class ProjectApiService {
       quotedDate?: string | null;
       validUntil?: string | null;
       remarks?: string | null;
+      quotationTypeId?: number | null;
       items: QuotationItemInput[];
       charges?: QuotationChargeInput[];
     },
@@ -1272,6 +1299,9 @@ export class ProjectApiService {
     form.append('quotedDate', body.quotedDate ?? '');
     form.append('validUntil', body.validUntil ?? '');
     form.append('remarks', body.remarks ?? '');
+    if (body.quotationTypeId != null) {
+      form.append('quotationTypeId', String(body.quotationTypeId));
+    }
     form.append('items', JSON.stringify(body.items));
     form.append('charges', JSON.stringify(body.charges ?? []));
     if (file) {
@@ -1290,6 +1320,7 @@ export class ProjectApiService {
       quotedDate?: string | null;
       validUntil?: string | null;
       remarks?: string | null;
+      quotationTypeId?: number | null;
       items: QuotationItemInput[];
       charges?: QuotationChargeInput[];
     },
@@ -1305,6 +1336,9 @@ export class ProjectApiService {
     form.append('quotedDate', body.quotedDate ?? '');
     form.append('validUntil', body.validUntil ?? '');
     form.append('remarks', body.remarks ?? '');
+    if (body.quotationTypeId != null) {
+      form.append('quotationTypeId', String(body.quotationTypeId));
+    }
     form.append('items', JSON.stringify(body.items));
     form.append('charges', JSON.stringify(body.charges ?? []));
     if (documentId) {

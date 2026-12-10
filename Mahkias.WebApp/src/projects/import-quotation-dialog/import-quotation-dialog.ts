@@ -12,6 +12,7 @@ import { SheetCellFocusDirective } from '../sheet-cell-focus';
 import { whileBusy } from '../../core/while-busy';
 import { Activity, ActivityImportIssue, ActivityType, Currency, ProjectApiService, QuotationItemInput, Supplier } from '../../core/services/project-api.service';
 import { directActivityId } from '../quotation-map';
+import { splitAlternativePartNumbers } from '../part-numbers';
 import { duplicateSupplierReferenceMessage, hasDuplicateSupplierReference } from '../../suppliers/supplier-reference';
 import { leadTimeDays, leadTimeInvalid, leadTimeText, LeadTimeDaysDirective } from '../lead-time';
 import { WholeQuantityDirective, isWholeQuantity } from '../whole-quantity';
@@ -148,6 +149,7 @@ export class ImportQuotationDialogComponent {
   quotedDate = '';
   validUntil = '';
   remarks = '';
+  quotationTypeId: number | null = null;
   charges: QuotationChargeRow[] = [];
   error = '';
   private checkToken = 0;
@@ -327,7 +329,7 @@ export class ImportQuotationDialogComponent {
       return (this.data.projectId ?? 0) > 0 && !line.dsnNo.trim();
     }
     if (field === 'part') {
-      return !line.partNo.trim();
+      return !line.partNo.trim() || splitAlternativePartNumbers(line.partNo).length > 1;
     }
     if (field === 'qty') {
       return !this.validQuantity(line.quantity);
@@ -746,6 +748,10 @@ export class ImportQuotationDialogComponent {
     if (this.revealInvalidDates() || this.dateOrderError) {
       return;
     }
+    if (this.lines.some((line) => this.isPriced(line) && splitAlternativePartNumbers(line.partNo).length > 1)) {
+      this.error = 'Enter one part number. Alternate parts are not used on quotations.';
+      return;
+    }
     if (this.lines.some((line) => this.isPriced(line) && (this.lineInvalid(line, 'dsn') || this.lineInvalid(line, 'part') || this.lineInvalid(line, 'qty') || this.lineInvalid(line, 'moq') || this.lineInvalid(line, 'price')))) {
       this.error = this.hasProject
         ? 'DSN number, part number, and quantity are required. Check the highlighted rows.'
@@ -776,6 +782,7 @@ export class ImportQuotationDialogComponent {
             quotedDate: this.quotedDate || null,
             validUntil: this.validUntil || null,
             remarks: this.remarks.trim(),
+            quotationTypeId: this.quotationTypeId,
             items,
             charges: charges.charges,
           };
@@ -1031,10 +1038,23 @@ export class ImportQuotationDialogComponent {
         quantity: this.quantity(line),
         totalPrice: this.money(line.totalPrice),
         activityId: line.activityId,
+        partId: this.catalogPartId(line.activityId, line.partNo),
+        linkPart: splitAlternativePartNumbers(line.partNo).length === 1,
         activityGroupId: null,
         currencyId: line.currencyId ?? this.currencyId,
       };
     });
+  }
+
+  private catalogPartId(activityId: number | null, partNo: string): number | null {
+    const activity = activityId == null ? undefined : this.activities.find((item) => item.id === activityId);
+    const id = activity?.partId ?? null;
+    const main = (activity?.mainPartNo || activity?.partNo || '').trim();
+    const part = partNo.trim();
+    if (id != null && id > 0 && main && part && main.toLowerCase() === part.toLowerCase()) {
+      return id;
+    }
+    return null;
   }
 
   private isPriced(line: ImportLine): boolean {

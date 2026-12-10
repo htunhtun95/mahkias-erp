@@ -11,7 +11,7 @@
   <div class="erp-modal-title">
     <div>
       <h2>{{ isEdit ? 'Edit Alternate Part' : 'Add Alternate Part' }}</h2>
-      <p class="erp-modal-note">An existing part is linked. A new part is created only when that part number is not in the catalog. Use or, (or), or / between full part numbers to add more than one alternate.</p>
+      <p class="erp-modal-note">An existing part is linked. A new part is created only when that part number is not in the catalog. Use or, (or), or / to add more than one alternate. A slash starts a new part only when the next segment has more than 3 characters.</p>
     </div>
     <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="isSaving" (click)="cancel()">
       <mat-icon>close</mat-icon>

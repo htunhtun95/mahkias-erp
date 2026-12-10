@@ -70,6 +70,7 @@
               } @else {
                 <span class="ref-tag">{{ quotation.code }}</span>
               }
+              <app-quotation-version [versionNumber]="quotation.versionNumber" [showState]="false" />
               @if (supplierRef(quotation)) {
                 <span class="ref-note">{{ supplierRef(quotation) }}</span>
               }

@@ -44,11 +44,14 @@ namespace Mahkias.Api.Modules.Projects
             return Fit("Added " + Line(activity.DSNNo, activity.PartNo));
         }
 
-        public static string QuotationCreated(string code, string supplier)
+        public static string QuotationCreated(string code, int versionNumber)
         {
-            var quotation = QuotationName(code);
-            var name = Clean(supplier);
-            return Fit(name.Length > 0 ? "Created " + quotation + " for " + name : "Created " + quotation);
+            return Fit("Quotation " + QuotationCode(code) + " (v" + Version(versionNumber) + ") created");
+        }
+
+        public static string QuotationVersionCreated(string code, int versionNumber)
+        {
+            return Fit("Quotation " + QuotationCode(code) + " v" + Version(versionNumber) + " created");
         }
 
         public static string QuotationUpdated(string code)
@@ -201,6 +204,17 @@ namespace Mahkias.Api.Modules.Projects
         {
             var quotation = Clean(code);
             return quotation.Length > 0 ? "quotation " + quotation : "a quotation";
+        }
+
+        private static string QuotationCode(string code)
+        {
+            var quotation = Clean(code);
+            return quotation.Length > 0 ? quotation : "quotation";
+        }
+
+        private static int Version(int versionNumber)
+        {
+            return versionNumber > 0 ? versionNumber : 1;
         }
 
         private static string DocumentNames(string verb, IEnumerable<string> names, string quotationCode)

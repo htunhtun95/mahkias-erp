@@ -35,6 +35,15 @@ BEGIN
     END
     ELSE
     BEGIN
+        SELECT TOP (1) @TargetId = P.Id
+        FROM projects.Parts AS P
+        WHERE LOWER(LTRIM(RTRIM(P.PartNo))) = LOWER(@Number)
+          AND (SELECT COUNT(*) FROM dbo.SplitAlternativePartNumbers(P.PartNo)) = 1
+        ORDER BY P.Id;
+    END
+
+    IF @TargetId IS NULL
+    BEGIN
         INSERT INTO projects.Parts (PartNo)
         VALUES (@Number);
 
@@ -53,4 +62,6 @@ BEGIN
         INSERT INTO projects.PartDescriptions (PartId, Description)
         VALUES (@TargetId, @Text);
     END
+
+    SELECT @TargetId AS PartId;
 END
