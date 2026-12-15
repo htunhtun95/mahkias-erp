@@ -97,26 +97,15 @@
     <div class="header-dates" [class.creating-supplier]="creatingSupplier && !isVerifyStep">
       <app-quotation-date-field label="Quoted Date" [(ngModel)]="quotedDate" name="quotedDate" [disabled]="busy"></app-quotation-date-field>
       <app-quotation-date-field label="Valid Until" [(ngModel)]="validUntil" name="validUntil" [disabled]="busy" [externalError]="dateOrderError"></app-quotation-date-field>
-      <label>
-        <span>Quotation type</span>
+      <label [class.invalid]="quotationTypeMissing && submitted">
+        <span>Quotation type<span class="req" aria-hidden="true">*</span></span>
         <select [disabled]="busy" [ngModel]="quotationTypeId" (ngModelChange)="onQuotationType($event)" name="quotationTypeId">
-          <option [ngValue]="null"></option>
+          <option [ngValue]="null" disabled>Select Type</option>
           @for (type of quotationTypeChoices; track type.id) {
             <option [ngValue]="type.id">{{ type.name }}</option>
           }
         </select>
       </label>
-      @if (hasProject && scopeLabels.length) {
-        <label>
-          <span>Label</span>
-          <select [disabled]="busy" [ngModel]="scopeLabelId" (ngModelChange)="onScopeLabel($event)" name="scopeLabelId">
-            <option [ngValue]="null">General</option>
-            @for (label of scopeLabels; track label.id) {
-              <option [ngValue]="label.id">{{ label.name }}</option>
-            }
-          </select>
-        </label>
-      }
       <label class="remarks">
         <span>Remarks</span>
         <textarea rows="2" [attr.disabled]="busy ? '' : null" [(ngModel)]="remarks" name="remarks" autocomplete="off"></textarea>
@@ -209,6 +198,17 @@
                   </select>
                 } @else if (field.def === 'defaultLeadTime') {
                   <input leadTimeDays [name]="field.def" [(ngModel)]="mapping[field.def]" (ngModelChange)="dirtyMapping(); noteMap(field.def)" (blur)="noteMap(field.def)" placeholder="Default" inputmode="numeric" />
+                } @else if (field.def === 'defaultCategory') {
+                  @if (categoryDefaultIsText) {
+                    <input [disabled]="busy" [name]="field.def" [ngModel]="mapping.defaultCategory" (ngModelChange)="onCategoryDefaultText($event)" (blur)="noteMap(field.def)" placeholder="New category" maxlength="200" autocomplete="off" aria-label="Default category" />
+                  } @else {
+                    <select [disabled]="busy" [name]="field.def" [ngModel]="categoryDefaultChoice" (ngModelChange)="onCategoryDefault($event)" aria-label="Default category">
+                      <option value="">General</option>
+                      @for (label of scopeLabels; track label.id) {
+                        <option [value]="label.name">{{ label.name }}</option>
+                      }
+                    </select>
+                  }
                 } @else if (field.def) {
                   <input [name]="field.def" [(ngModel)]="mapping[field.def]" (ngModelChange)="dirtyMapping(); noteMap(field.def)" (blur)="noteMap(field.def)" placeholder="Default" />
                 } @else {
@@ -255,6 +255,7 @@
               <col class="col-unit" />
               <col class="col-condition" />
               <col class="col-type" />
+              <col class="col-category" />
               <col class="col-label" />
               <col class="col-price" />
               <col class="col-price" />
@@ -271,6 +272,7 @@
                 <th>Unit</th>
                 <th>Condition</th>
                 <th>Activity type</th>
+                <th>Category</th>
                 <th>Label</th>
                 <th class="price">Unit Price<span class="req" aria-hidden="true">*</span></th>
                 <th class="price">Total Price</th>
@@ -333,10 +335,21 @@
                     </select>
                   </td>
                   <td class="label-cell" [class.invalid]="lineInvalid(line, 'label')">
-                    <input [attr.disabled]="busy ? '' : null" [(ngModel)]="line.label" (ngModelChange)="onLabel(line)" [name]="'label' + line.row" aria-label="Label" placeholder="General" />
-                    @if (line.labelError) {
-                      <span class="label-error">{{ line.labelError }}</span>
+                    <select [disabled]="busy" [ngModel]="categoryValue(line)" (ngModelChange)="onCategory(line, $event)" [name]="'category' + line.row" aria-label="Category">
+                      <option [ngValue]="null">General</option>
+                      @if (line.categoryName.trim()) {
+                        <option [ngValue]="-1">{{ line.categoryName }}</option>
+                      }
+                      @for (label of scopeLabels; track label.id) {
+                        <option [ngValue]="label.id">{{ label.name }}</option>
+                      }
+                    </select>
+                    @if (line.categoryError) {
+                      <span class="label-error">{{ line.categoryError }}</span>
                     }
+                  </td>
+                  <td class="label-cell">
+                    <input [attr.disabled]="busy ? '' : null" [(ngModel)]="line.label" [name]="'label' + line.row" aria-label="Label" />
                   </td>
                   <td class="price" [class.invalid]="lineInvalid(line, 'price') && lineSeen(line, 'unit')">
                     <span class="price-field">
@@ -359,7 +372,7 @@
               }
               @if (!filteredLines.length) {
                 <tr>
-                  <td class="filter-empty" colspan="12">No preview rows match this search.</td>
+                  <td class="filter-empty" colspan="13">No preview rows match this search.</td>
                 </tr>
               }
             </tbody>

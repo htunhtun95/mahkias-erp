@@ -253,6 +253,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
         public int? ActivityTypeId { get; set; }
 
         public string ActivityType { get; set; }
+
+        public int? ActivityLabelId { get; set; }
     }
 
     public class QuotationChargeResult

@@ -388,6 +388,7 @@ export interface QuotationLine {
   baseTotalPrice?: number | null;
   activityTypeId?: number | null;
   activityType?: string | null;
+  activityLabelId?: number | null;
 }
 
 export interface QuotationCharge {
@@ -515,6 +516,7 @@ export interface QuotationItemInput {
   currencyId?: number | null;
   currencyExplicit?: boolean;
   activityTypeId?: number | null;
+  activityLabelId?: number | null;
   row?: number;
   priceWarning?: boolean;
 }
@@ -561,6 +563,7 @@ export interface QuotationExcelMapping {
     additionalInfo?: string;
     location?: string;
     label?: string;
+    category?: string;
     quotedDate?: string;
     validUntil?: string;
     unitPrice?: string;
@@ -1398,6 +1401,8 @@ export class ProjectApiService {
       arcColumn?: string;
       locationColumn?: string;
       labelColumn?: string;
+      categoryColumn?: string;
+      defaultCategory?: string;
       tagsColumn?: string;
       additionalInfoColumn?: string;
       quotedDateColumn?: string;
@@ -1444,6 +1449,8 @@ export class ProjectApiService {
     body.append('locationColumn', mapping.locationColumn ?? '');
     body.append('labelColumn', mapping.labelColumn ?? '');
     body.append('defaultLabel', mapping.defaultLabel ?? '');
+    body.append('categoryColumn', mapping.categoryColumn ?? '');
+    body.append('defaultCategory', mapping.defaultCategory ?? '');
     body.append('tagsColumn', mapping.tagsColumn ?? '');
     body.append('additionalInfoColumn', mapping.additionalInfoColumn ?? '');
     body.append('quotedDateColumn', mapping.quotedDateColumn ?? '');

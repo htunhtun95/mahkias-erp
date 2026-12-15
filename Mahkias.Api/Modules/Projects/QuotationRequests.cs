@@ -67,6 +67,8 @@ namespace Mahkias.Api.Modules.Projects
         public int? CurrencyId { get; set; }
 
         public int? ActivityTypeId { get; set; }
+
+        public int? ActivityLabelId { get; set; }
     }
 
     public class QuotationChargeRequest
@@ -179,6 +181,10 @@ namespace Mahkias.Api.Modules.Projects
         public string LabelColumn { get; set; }
 
         public string DefaultLabel { get; set; }
+
+        public string CategoryColumn { get; set; }
+
+        public string DefaultCategory { get; set; }
 
         public string QuotedDateColumn { get; set; }
 

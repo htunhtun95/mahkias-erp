@@ -462,6 +462,7 @@ namespace Mahkias.Api.Controllers
                     additionalInfo = Suggest(sheet.Columns, "additionalinfo", "additionalinformation"),
                     location = Suggest(sheet.Columns, "location", "itemlocation", "linelocation"),
                     label = Suggest(sheet.Columns, "activitylabel", "label"),
+                    category = Suggest(sheet.Columns, "category", "itemcategory", "linecategory"),
                     quotedDate = Suggest(sheet.Columns, "quoteddate", "quotedate", "quotationdate", "quotedon"),
                     validUntil = Suggest(sheet.Columns, "validuntil", "validto", "expirydate", "expiry", "validthru"),
                     unitPrice = Suggest(sheet.Columns, "unitprice", "price", "unitcost"),
@@ -574,6 +575,7 @@ namespace Mahkias.Api.Controllers
                         additionalInfo = row.AdditionalInfo,
                         location = row.Location,
                         label = row.Label,
+                        category = row.Category,
                         unitPrice = unit,
                         quantity,
                         totalPrice = total,
@@ -913,21 +915,12 @@ namespace Mahkias.Api.Controllers
             int? currencyId)
         {
             QuotationMapActivity match = null;
-            var mappedByClient = item.ActivityId is > 0;
-            if (mappedByClient)
+            if (item.ActivityId is > 0)
             {
                 match = activities.FirstOrDefault(activity => activity.Id == item.ActivityId.Value);
-                if (match == null)
-                {
-                    return "The selected activity is not on this project.";
-                }
-            }
-            else
-            {
-                match = QuotationAllocator.Direct(item.DsnNo, item.PartNo, activities);
             }
 
-            var linkPart = CatalogLink(item.LinkPart, activities.Count > 0 && mappedByClient);
+            var linkPart = CatalogLink(item.LinkPart, activities.Count > 0 && match != null);
             if (match == null)
             {
                 writes.Add(WriteItem(item, null, null, false, null, item.DsnNo, quantity, unit, total, currencyId, linkPart));
@@ -981,6 +974,7 @@ namespace Mahkias.Api.Controllers
                 LeadTime = item.LeadTime is < 0 ? null : item.LeadTime,
                 MinimumQty = item.MinimumQty is > 0 ? item.MinimumQty : null,
                 ActivityTypeId = item.ActivityTypeId is > 0 ? item.ActivityTypeId : null,
+                ActivityLabelId = item.ActivityLabelId is > 0 ? item.ActivityLabelId : null,
                 UnitPrice = unit,
                 Quantity = quantity,
                 TotalPrice = total,
@@ -1059,7 +1053,7 @@ namespace Mahkias.Api.Controllers
         private static List<QuotationItemWrite> MergeWrites(List<QuotationItemWrite> writes)
         {
             return writes
-                .GroupBy(item => (item.ActivityId, item.ActivityGroupId, (item.PartNo ?? string.Empty).Trim().ToUpperInvariant()))
+                .GroupBy(item => (item.ActivityId, item.ActivityGroupId, item.ActivityLabelId, (item.PartNo ?? string.Empty).Trim().ToUpperInvariant()))
                 .Select(group =>
                 {
                     var first = group.First();
@@ -1094,6 +1088,7 @@ namespace Mahkias.Api.Controllers
                         LeadTime = first.LeadTime,
                         MinimumQty = first.MinimumQty,
                         ActivityTypeId = first.ActivityTypeId,
+                        ActivityLabelId = first.ActivityLabelId,
                         UnitPrice = unit,
                         Quantity = quantity,
                         TotalPrice = total,

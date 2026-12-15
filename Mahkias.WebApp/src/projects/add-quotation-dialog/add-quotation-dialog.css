@@ -528,6 +528,7 @@ label.invalid select:focus {
 }
 
 .col-dsn { width: 72px; }
+.col-category { width: 112px; }
 .col-part { width: 148px; }
 .col-description { width: 200px; }
 .col-lead { width: 108px; }
@@ -674,6 +675,24 @@ label.invalid select:focus {
   overflow: hidden;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.sheet th.category,
+.sheet td.category {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sheet td.category {
+  padding: 0;
+}
+
+.sheet td.category select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
 }
 
 .sheet th.action,

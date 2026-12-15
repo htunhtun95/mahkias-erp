@@ -36,6 +36,7 @@ CREATE TABLE [projects].[QuotationItems]
     [UnitId] INT NULL,
     [ConditionId] INT NULL,
     [ActivityTypeId] INT NULL,
+    [ActivityLabelId] INT NULL,
     CONSTRAINT [PK_QuotationItems] PRIMARY KEY CLUSTERED ([Id] ASC),
     CONSTRAINT [FK_QuotationItems_Quotations] FOREIGN KEY ([QuotationId]) REFERENCES [projects].[Quotations] ([Id]) ON DELETE CASCADE,
     CONSTRAINT [FK_QuotationItems_Activities] FOREIGN KEY ([ActivityId]) REFERENCES [projects].[Activities] ([Id]) ON DELETE SET NULL,
@@ -45,6 +46,7 @@ CREATE TABLE [projects].[QuotationItems]
     CONSTRAINT [FK_QuotationItems_Units] FOREIGN KEY ([UnitId]) REFERENCES [dbo].[Units] ([Id]),
     CONSTRAINT [FK_QuotationItems_Conditions] FOREIGN KEY ([ConditionId]) REFERENCES [dbo].[Conditions] ([Id]),
     CONSTRAINT [FK_QuotationItems_ActivityTypes] FOREIGN KEY ([ActivityTypeId]) REFERENCES [projects].[ActivityTypes] ([Id]),
+    CONSTRAINT [FK_QuotationItems_ActivityLabels] FOREIGN KEY ([ActivityLabelId]) REFERENCES [projects].[ActivityLabels] ([Id]) ON DELETE SET NULL,
     CONSTRAINT [FK_QuotationItems_Parts] FOREIGN KEY ([PartId]) REFERENCES [projects].[Parts] ([Id]) ON DELETE SET NULL
 );
 

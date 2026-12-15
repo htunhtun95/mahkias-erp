@@ -27,6 +27,7 @@ import {
 } from '../../core/services/project-api.service';
 import { ActivitySuggestion, activitiesInQuotationScope, buildQuotationScopeIndex, buildQuotationTypeCatalog, matchIndexedQuotationScope, matchQuotationScope, quotationTypesForProject, QuotationScopeIndex, QuotationTypeCatalog } from '../quotation-map';
 import { applyPartInput, applyPartPick, splitAlternativePartNumbers } from '../part-numbers';
+import { isCategoryScope } from '../activity-identity';
 import { inheritedActivityType } from '../quotation-activity-type';
 import { projectQuotationPartLink, standaloneQuotationPartLink } from '../quotation-part-link';
 import { duplicateSupplierReferenceMessage, hasDuplicateSupplierReference } from '../../suppliers/supplier-reference';
@@ -43,6 +44,7 @@ interface QuoteRow {
   key: string;
   manual: boolean;
   activityId: number | null;
+  categoryId: number | null;
   dsnNo: string;
   partNo: string;
   description: string;
@@ -141,7 +143,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   private scopeIndex: QuotationScopeIndex = buildQuotationScopeIndex(this.data.activities ?? [], []);
   private readonly projectTypeIds = this.scopeIndex.typeIds;
   quotationTypeId: number | null = this.startingQuotationType();
-  scopeLabelId: number | null = this.prefill?.activityLabelId ?? null;
+  categoryView: number | null = null;
   private labelsLoaded = !((this.data.projectId ?? 0) > 0 || (this.prefill?.projectIds?.[0] ?? 0) > 0);
   private labels: ActivityLabel[] = [];
   currencies: Currency[] = [];
@@ -171,8 +173,6 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   private readonly currencyMarks = new Map<number, string>();
   private indexedActivities: Activity[] | null = null;
   private activityById = new Map<number, Activity>();
-  private scopedActivities: Activity[] = [];
-  private scopedKey = '';
   rows: QuoteRow[] = this.creating ? [] : this.initialRows();
   preparing = this.creating;
   submitted = false;
@@ -254,6 +254,15 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
 
   createColumnWidth(index: number): number | null {
     return this.columnsResized ? this.resizedWidths[index] : null;
+  }
+
+  columnIndex(slot: 'dsn' | 'part' | 'description' | 'category' | 'lead' | 'qty' | 'condition' | 'type' | 'unit' | 'total' | 'action'): number {
+    const slots = ['dsn', 'part', 'description'];
+    if (this.showCategories) {
+      slots.push('category');
+    }
+    slots.push('lead', 'qty', 'condition', 'type', 'unit', 'total', 'action');
+    return slots.indexOf(slot);
   }
 
   startColumnResize(event: MouseEvent, index: number) {
@@ -400,11 +409,16 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   get suggestActivities(): Activity[] {
-    return this.activitiesInScope();
+    const row = this.rows.find((item) => item.key === this.partEditorKey);
+    return row ? this.activitiesForCategory(row.categoryId) : [];
   }
 
   get scopeLabels(): ActivityLabel[] {
     return this.quotationTypeId == null ? [] : this.catalogFor(this.quotationTypeId).scopeLabels;
+  }
+
+  get showCategories(): boolean {
+    return !!this.linkedProjectId && this.scopeLabels.length > 0;
   }
 
   get quotationTypeChoices(): ActivityType[] {
@@ -413,8 +427,9 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
 
   onQuotationType(typeId: number | null) {
     this.quotationTypeId = typeId;
-    this.keepScopeLabel();
-    this.scopedKey = '';
+    this.keepCategoryView();
+    this.clearUnavailableCategories();
+    this.syncCategoryColumns();
     if (this.creating && !this.versionOf && this.linkedProjectId) {
       this.rowFilter = '';
       this.rows = this.activityRows(typeId);
@@ -428,17 +443,16 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     this.touchList();
   }
 
-  onScopeLabel(id: number | null) {
-    this.scopeLabelId = id;
-    this.scopedKey = '';
-    if (this.creating && !this.versionOf && this.linkedProjectId) {
-      this.rowFilter = '';
-      this.rows = this.activityRows(this.quotationTypeId);
-      this.touchList();
-      this.resetPaint();
-      return;
-    }
-    this.relinkRows();
+  onCategoryView(id: number | null) {
+    const view = id == null ? null : Number(id);
+    this.categoryView = view != null && view > 0 ? view : (view === 0 ? 0 : null);
+    this.touchList();
+  }
+
+  onCategory(row: QuoteRow, id: number | null) {
+    const categoryId = id == null ? null : Number(id);
+    row.categoryId = categoryId != null && categoryId > 0 ? categoryId : null;
+    this.linkRow(row);
     this.touchList();
   }
 
@@ -446,15 +460,28 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
 
   get visibleRows(): QuoteRow[] {
     const query = this.rowFilter.trim().toLowerCase();
-    if (!query) {
+    const view = this.categoryView;
+    if (!query && view == null) {
       return this.rows;
     }
-    if (this.visibleQuery === query && this.visibleVersion === this.listVersion) {
+    const cacheKey = `${query}|${view ?? 'all'}`;
+    if (this.visibleQuery === cacheKey && this.visibleVersion === this.listVersion) {
       return this.visibleCache;
     }
-    this.visibleQuery = query;
+    this.visibleQuery = cacheKey;
     this.visibleVersion = this.listVersion;
-    this.visibleCache = this.rows.filter((row) => row.dsnNo.toLowerCase().includes(query) || row.partNo.toLowerCase().includes(query));
+    this.visibleCache = this.rows.filter((row) => {
+      if (view === 0 && row.categoryId != null) {
+        return false;
+      }
+      if (view != null && view > 0 && row.categoryId !== view) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      return row.dsnNo.toLowerCase().includes(query) || row.partNo.toLowerCase().includes(query);
+    });
     return this.visibleCache;
   }
 
@@ -565,9 +592,6 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       row.partId = null;
       row.pickedPartNo = null;
     }
-    if (!row.partNo.trim()) {
-      row.activityId = row.initialActivityId;
-    }
     this.onPart(row);
     this.refreshRowView(row);
     this.touchList();
@@ -587,6 +611,12 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     row.partId = catalog.partId;
     row.pickedPartNo = catalog.pickedPartNo;
     row.activityId = suggestion.activityId;
+    if (activity) {
+      const scopes = this.scopeIndex.scopeIdsByActivity.get(activity.id) ?? [];
+      if (row.categoryId == null || !scopes.includes(row.categoryId)) {
+        row.categoryId = this.categoryForActivity(activity);
+      }
+    }
     row.dsnNo = suggestion.dsnNo;
     row.partNo = suggestion.partNo;
     row.typeId = activity?.typeId ?? null;
@@ -1043,6 +1073,9 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       return;
     }
 
+    for (const row of filled) {
+      this.linkRow(row);
+    }
     const items: QuotationItemInput[] = filled.map((row) => {
       const partLink = this.linkedProjectId
         ? projectQuotationPartLink({
@@ -1055,7 +1088,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
           activities: this.activities,
           labels: this.labels,
           typeId: this.quotationTypeId,
-          scopeLabelId: this.scopeLabelId,
+          scopeLabelId: row.categoryId,
           listedOnProject: this.partListedOnProject(row.partNo),
         })
         : standaloneQuotationPartLink({
@@ -1086,6 +1119,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
         quantity: this.quantity(row),
         totalPrice: this.money(row.totalPrice),
         activityId: row.activityId,
+        activityLabelId: row.categoryId,
         partId: partLink.partId,
         linkPart: partLink.linkPart,
         activityGroupId: null,
@@ -1107,7 +1141,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
             validUntil: this.validUntil || null,
             remarks: this.remarks.trim(),
             quotationTypeId: this.quotationTypeId,
-            activityLabelId: this.scopeLabelId,
+            activityLabelId: null,
             sourceQuotationId: this.versionOf?.id ?? null,
             items,
             charges: charges.charges,
@@ -1289,7 +1323,13 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
         this.labels = labels ?? [];
         this.labelsLoaded = true;
         this.rebuildScopeIndex();
-        this.keepScopeLabel();
+        this.keepCategoryView();
+        this.syncCategoryColumns();
+        if (!this.creating) {
+          this.rows = this.initialRows();
+          this.syncRowLookups();
+          this.touchList();
+        }
         this.schedulePrepare();
       },
       error: () => {
@@ -1330,7 +1370,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     if (this.projectTypeIds.length > 1 && typeId == null) {
       return [];
     }
-    return this.activitiesInScope().map((activity) => this.rowFromActivity(activity, null));
+    return this.activitiesForType(typeId).map((activity) => this.rowFromActivity(activity, null));
   }
 
   private initialRows(): QuoteRow[] {
@@ -1386,6 +1426,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       key: `activity-${activity.id}`,
       manual: false,
       activityId: activity.id,
+      categoryId: this.categoryForActivity(activity),
       dsnNo: item?.dsnNo?.trim() || (activity.dsnNo ?? '').trim(),
       partNo,
       partId: catalog.partId,
@@ -1440,7 +1481,8 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   private rowFromItem(item: QuotationLine, index: number): QuoteRow {
-    const activityId = item.activityId ?? this.matchRowActivity(item.dsnNo ?? '', item.partNo ?? '');
+    const categoryId = this.storedCategory(item, this.activityFor(item.activityId ?? null));
+    const activityId = this.matchRowActivity(item.dsnNo ?? '', item.partNo ?? '', categoryId);
     const activity = this.activityFor(activityId);
     const partNo = item.partNo ?? '';
     const catalog = this.catalogSelection(activity, partNo);
@@ -1452,6 +1494,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       key: `item-${item.id ?? index}`,
       manual: false,
       activityId,
+      categoryId,
       dsnNo: item.dsnNo ?? '',
       partNo,
       partId,
@@ -1493,6 +1536,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       key: `manual-${crypto.randomUUID()}`,
       manual: true,
       activityId: null,
+      categoryId: this.categoryView != null && this.categoryView > 0 ? this.categoryView : null,
       dsnNo: '',
       partNo: '',
       description: '',
@@ -1524,7 +1568,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     });
   }
 
-  private priceRow(row: Omit<QuoteRow, 'descriptionRows' | 'activityTypeManual' | 'unitExplicit' | 'totalExplicit' | 'combinedPart' | 'currencyMark' | 'moqText' | 'moqShort' | 'dsnInvalid' | 'partInvalid' | 'qtyInvalid' | 'priceInvalid' | 'leadInvalid' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId'> & Partial<Pick<QuoteRow, 'activityTypeManual' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId'>>): QuoteRow {
+  private priceRow(row: Omit<QuoteRow, 'descriptionRows' | 'activityTypeManual' | 'unitExplicit' | 'totalExplicit' | 'combinedPart' | 'currencyMark' | 'moqText' | 'moqShort' | 'dsnInvalid' | 'partInvalid' | 'qtyInvalid' | 'priceInvalid' | 'leadInvalid' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId' | 'categoryId'> & Partial<Pick<QuoteRow, 'activityTypeManual' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId' | 'categoryId'>>): QuoteRow {
     const partId = row.partId ?? null;
     const pickedPartNo = row.pickedPartNo ?? null;
     const unitPrice = row.unitPrice ?? '';
@@ -1545,6 +1589,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       initialPartId: row.initialPartId ?? partId,
       initialPickedPartNo: row.initialPickedPartNo ?? pickedPartNo,
       initialActivityId: row.initialActivityId ?? row.activityId,
+      categoryId: row.categoryId ?? null,
       activityTypeManual: row.activityTypeManual ?? false,
       descriptionRows: 1,
       unitExplicit: !!unitPrice.trim(),
@@ -1610,8 +1655,6 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   private rebuildScopeIndex() {
     this.scopeIndex = buildQuotationScopeIndex(this.activities, this.labels);
     this.typeCatalogs.clear();
-    this.scopedKey = '';
-    this.scopedActivities = [];
   }
 
   private catalogFor(typeId: number): QuotationTypeCatalog {
@@ -1624,18 +1667,50 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     return catalog;
   }
 
-  private activitiesInScope(): Activity[] {
-    const key = `${this.quotationTypeId ?? ''}|${this.scopeLabelId ?? ''}`;
-    if (key === this.scopedKey) {
-      return this.scopedActivities;
+  private activitiesForType(typeId: number | null): Activity[] {
+    if (typeId == null) {
+      return this.sortActivities(this.activities);
     }
-    this.scopedKey = key;
+    return this.sortActivities(this.activities.filter((activity) => activity.typeId === typeId));
+  }
+
+  private activitiesForCategory(categoryId: number | null): Activity[] {
     if (this.quotationTypeId == null) {
-      this.scopedActivities = this.sortActivities(activitiesInQuotationScope(this.activities, this.scopeIndex, null, this.scopeLabelId));
-    } else {
-      this.scopedActivities = this.catalogFor(this.quotationTypeId).activitiesByScope?.get(this.scopeLabelId) ?? [];
+      return this.sortActivities(activitiesInQuotationScope(this.activities, this.scopeIndex, null, categoryId));
     }
-    return this.scopedActivities;
+    return this.catalogFor(this.quotationTypeId).activitiesByScope?.get(categoryId) ?? [];
+  }
+
+  private categoryForActivity(activity: Activity | null | undefined): number | null {
+    if (!activity) {
+      return null;
+    }
+    const ids = this.scopeIndex.scopeIdsByActivity.get(activity.id) ?? [];
+    if (!ids.length) {
+      return null;
+    }
+    const named = ids
+      .map((id) => this.labels.find((label) => label.id === id))
+      .filter((label): label is ActivityLabel => !!label)
+      .sort((left, right) => left.name.localeCompare(right.name) || left.id - right.id);
+    return named[0]?.id ?? ids[0];
+  }
+
+  private storedCategory(item: QuotationLine, activity: Activity | undefined): number | null {
+    const saved = item.activityLabelId;
+    if (saved != null && saved > 0 && this.labels.some((label) => label.id === saved && isCategoryScope(label))) {
+      return saved;
+    }
+    if (activity) {
+      const ids = this.scopeIndex.scopeIdsByActivity.get(activity.id) ?? [];
+      const header = this.prefill?.activityLabelId ?? null;
+      if (header != null && ids.includes(header)) {
+        return header;
+      }
+      return this.categoryForActivity(activity);
+    }
+    const header = this.prefill?.activityLabelId ?? null;
+    return header != null && this.labels.some((label) => label.id === header && isCategoryScope(label)) ? header : null;
   }
 
   private sortActivities(activities: Activity[]): Activity[] {
@@ -1652,9 +1727,30 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     });
   }
 
-  private keepScopeLabel() {
-    if (this.scopeLabelId != null && !this.scopeLabels.some((label) => label.id === this.scopeLabelId)) {
-      this.scopeLabelId = null;
+  private categoryColumnVisible = false;
+
+  private syncCategoryColumns() {
+    const visible = this.showCategories;
+    if (visible === this.categoryColumnVisible) {
+      return;
+    }
+    this.categoryColumnVisible = visible;
+    this.columnsResized = false;
+    this.resizedWidths = [];
+  }
+
+  private keepCategoryView() {
+    if (this.categoryView != null && this.categoryView > 0 && !this.scopeLabels.some((label) => label.id === this.categoryView)) {
+      this.categoryView = null;
+    }
+  }
+
+  private clearUnavailableCategories() {
+    const ids = new Set(this.scopeLabels.map((label) => label.id));
+    for (const row of this.rows) {
+      if (row.categoryId != null && !ids.has(row.categoryId)) {
+        row.categoryId = null;
+      }
     }
   }
 
@@ -1665,10 +1761,14 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   private linkRow(row: QuoteRow) {
-    row.activityId = this.matchRowActivity(row.dsnNo, row.partNo);
-    const activity = this.activityFor(row.activityId);
+    const nextId = this.matchRowActivity(row.dsnNo, row.partNo, row.categoryId);
+    const activity = this.activityFor(nextId);
+    row.activityId = nextId;
     row.typeId = activity?.typeId ?? null;
     row.typeName = row.typeId == null ? '' : (activity?.type?.trim() || 'Type');
+    if (activity && !row.description.trim()) {
+      row.description = (activity.description ?? '').trim();
+    }
     if (!row.usageOwned) {
       if (!row.usageEdited.serialNo) {
         row.serialNo = (activity?.serialNo ?? '').trim();
@@ -1689,11 +1789,11 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     this.refreshRowView(row);
   }
 
-  private matchRowActivity(dsnNo: string, partNo: string): number | null {
+  private matchRowActivity(dsnNo: string, partNo: string, categoryId: number | null): number | null {
     if (this.quotationTypeId == null) {
-      return matchQuotationScope(dsnNo, partNo, this.activitiesInScope(), this.labels, null, '', this.scopeLabelId).activityId;
+      return matchQuotationScope(dsnNo, partNo, this.activities, this.labels, null, '', categoryId).activityId;
     }
-    return matchIndexedQuotationScope(this.catalogFor(this.quotationTypeId), dsnNo, partNo, this.labels, '', this.scopeLabelId).activityId;
+    return matchIndexedQuotationScope(this.catalogFor(this.quotationTypeId), dsnNo, partNo, this.labels, '', categoryId).activityId;
   }
 
   private rememberCurrencies() {

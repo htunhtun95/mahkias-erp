@@ -16,7 +16,7 @@ CREATE PROCEDURE [dbo].[CreateQuotation]
     -- BitValue1 = IsAlternativePart
     -- TextValue1 = DsnNo, TextValue2 = PartNo, TextValue3 = PartDescription, TextValue4 = Condition, TextValue5 = LeadTime (days), TextValue6 = Unit
     -- TextValue7 = JSON {"SerialNo","TSN","TSO","CSN","CSO","Location"}
-    -- NumericValue8 = row number matching @AdditionalInfo.RowNumber, NumericValue9 = PartId
+    -- NumericValue8 = row number matching @AdditionalInfo.RowNumber, NumericValue9 = PartId, NumericValue10 = line ActivityLabelId
     -- TextValue8 = Remarks, TextValue9 = ARC, TextValue10 = Tags
     -- DecimalValue1 = UnitPrice, DecimalValue2 = TotalPrice
     @Items [dbo].[DefaultGenericTableType] READONLY,
@@ -86,6 +86,23 @@ BEGIN
            )
         BEGIN
             ;THROW 50018, N'The quotation label is not a valid label for this type.', 1;
+        END
+
+        IF EXISTS (
+            SELECT 1
+            FROM @Items AS I
+            WHERE NULLIF(I.NumericValue10, 0) IS NOT NULL
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM projects.ActivityLabels AS L
+                    INNER JOIN @ProjectIds AS P ON P.NumericID = L.ProjectId
+                    WHERE L.Id = I.NumericValue10
+                      AND L.IsCategory = 1
+                      AND (@QuotationTypeId IS NULL OR L.ActivityTypeId = @QuotationTypeId)
+              )
+        )
+        BEGIN
+            ;THROW 50018, N'The line category is not a valid category for this type.', 1;
         END
 
         DECLARE @SourceRoot INT = NULL;
@@ -269,6 +286,7 @@ BEGIN
             UnitId,
             ConditionId,
             ActivityTypeId,
+            ActivityLabelId,
             Remarks,
             ARC,
             Tags,
@@ -304,6 +322,7 @@ BEGIN
             UnitMatch.Id,
             ConditionMatch.Id,
             TypeMatch.Id,
+            NULLIF(I.NumericValue10, 0),
             NULLIF(LTRIM(RTRIM(I.TextValue8)), N''),
             NULLIF(LTRIM(RTRIM(I.TextValue9)), N''),
             NULLIF(LTRIM(RTRIM(I.TextValue10)), N''),

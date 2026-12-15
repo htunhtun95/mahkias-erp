@@ -476,7 +476,7 @@ SELECT I.Id, COALESCE(NULLIF(LTRIM(RTRIM(I.DsnNo)), N''), A.DSNNo) AS DsnNo,
        I.Condition, I.SerialNo, I.TSN, I.TSO, I.CSN, I.CSO, I.Remarks, I.ARC, I.Tags, I.AdditionalInfo, I.Location, U.Name AS Unit, I.LeadTime, I.MinimumQty,
        I.UnitPrice, I.Quantity, I.TotalPrice, I.CurrencyId, C.Code AS CurrencyCode, C.Symbol AS CurrencySymbol,
        I.ExchangeRate, I.BaseUnitPrice, I.BaseTotalPrice, I.ActivityId, A.DSNNo AS ActivityDsn, A.PartNo AS ActivityPart,
-       I.ActivityTypeId, AT.Name AS ActivityType
+       I.ActivityTypeId, AT.Name AS ActivityType, I.ActivityLabelId
 FROM projects.QuotationItems I
 LEFT JOIN projects.Activities A ON A.Id = I.ActivityId
 LEFT JOIN projects.ActivityAlternativeParts AP ON AP.Id = I.AlternativePartId
@@ -567,6 +567,7 @@ ORDER BY SortOrder, Id;", _connection);
                             BaseTotalPrice = reader.ReadNullableDecimalValue("BaseTotalPrice"),
                             ActivityTypeId = reader.ReadNullableIntValue("ActivityTypeId"),
                             ActivityType = reader.ReadStringValue("ActivityType"),
+                            ActivityLabelId = reader.ReadNullableIntValue("ActivityLabelId"),
                         });
                     }
 
@@ -1275,6 +1276,7 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
                     NumericValue6 = item.MinimumQty,
                     NumericValue7 = item.ActivityTypeId,
                     NumericValue9 = item.PartId,
+                    NumericValue10 = item.ActivityLabelId,
                     DecimalValue1 = item.UnitPrice,
                     DecimalValue2 = item.TotalPrice
                 })

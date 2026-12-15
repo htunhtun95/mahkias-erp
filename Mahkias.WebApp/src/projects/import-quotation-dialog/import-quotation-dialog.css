@@ -335,7 +335,9 @@ select {
 }
 
 label.invalid input,
-label.invalid input:focus {
+label.invalid input:focus,
+label.invalid select,
+label.invalid select:focus {
   border-color: var(--field-invalid);
   background: #fff;
   box-shadow: var(--field-invalid-ring);
@@ -777,6 +779,7 @@ label.invalid input:focus {
 .col-condition { width: 110px; }
 .col-type { width: 120px; }
 .col-label { width: 180px; }
+.col-category { width: 148px; }
 .col-unit { width: 100px; }
 .col-lead { width: 120px; }
 .col-currency { width: 110px; }

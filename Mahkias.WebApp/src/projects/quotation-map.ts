@@ -474,27 +474,10 @@ export function matchIndexedQuotationScope(
   }
   const resolved = resolveScopeLabel(rowLabel, scopeLabelId, labels ?? [], catalog.typeId);
   if (resolved.error) {
-    return { activityId: null, error: resolved.error };
+    return { activityId: null, error: null };
   }
-  const hits = catalog.identityHits.get(identityLookupKey(dsn, part)) ?? [];
   const chosenIds = catalog.identityByScope.get(scopeIdentityKey(resolved.id, identityLookupKey(dsn, part))) ?? [];
-  if (hits.length <= 1) {
-    return { activityId: chosenIds[0] ?? null, error: null };
-  }
-  if (chosenIds.length === 1) {
-    return { activityId: chosenIds[0], error: null };
-  }
-  const names = indexedScopeNames(hits, catalog);
-  if (chosenIds.length === 0) {
-    const requested = (rowLabel ?? '').trim();
-    if (!requested && scopeLabelId == null) {
-      return { activityId: null, error: `Label is required for DSN ${dsn} and part ${part}. It matches ${names}.` };
-    }
-    const chosenName = resolved.id == null ? 'General' : catalog.scopeLabels.find((label) => label.id === resolved.id)?.name ?? 'that label';
-    return { activityId: null, error: `Label ${chosenName} does not include DSN ${dsn} and part ${part} for this type. It matches ${names}.` };
-  }
-  const chosenName = resolved.id == null ? 'General' : catalog.scopeLabels.find((label) => label.id === resolved.id)?.name ?? 'that label';
-  return { activityId: null, error: `DSN ${dsn} and part ${part} match more than one activity in ${chosenName}.` };
+  return { activityId: chosenIds.length === 1 ? chosenIds[0] : null, error: null };
 }
 
 function identityLookupKey(dsn: string, part: string): string {
@@ -503,21 +486,6 @@ function identityLookupKey(dsn: string, part: string): string {
 
 function scopeIdentityKey(scopeId: number | null, identity: string): string {
   return `${scopeId ?? ''}\n${identity}`;
-}
-
-function indexedScopeNames(hits: QuotationIdentityHit[], catalog: QuotationTypeCatalog): string {
-  const names = new Set<string>();
-  const labels = new Map(catalog.scopeLabels.map((label) => [label.id, label.name]));
-  for (const hit of hits) {
-    if (!hit.scopeIds.length) {
-      names.add('General');
-      continue;
-    }
-    for (const id of hit.scopeIds) {
-      names.add(labels.get(id) ?? 'label');
-    }
-  }
-  return [...names].join(', ');
 }
 
 function compareActivitiesByDsn(left: Activity, right: Activity): number {
@@ -552,41 +520,46 @@ export function matchQuotationScope(
 
   const resolved = resolveScopeLabel(rowLabel, scopeLabelId, labels ?? [], typeId);
   if (resolved.error) {
-    return { activityId: null, error: resolved.error };
+    return { activityId: null, error: null };
   }
 
-  const hits = (activities ?? []).filter((activity) => activity.typeId === typeId && sameIdentity(activity, dsn, part));
-  const chosen = hits.filter((activity) => activityInMappingScope(activity, labels ?? [], typeId, resolved.id));
-  if (hits.length <= 1) {
-    return { activityId: chosen[0]?.id ?? null, error: null };
+  const chosen = (activities ?? []).filter((activity) =>
+    activity.typeId === typeId
+    && sameIdentity(activity, dsn, part)
+    && activityInMappingScope(activity, labels ?? [], typeId, resolved.id));
+  return { activityId: chosen.length === 1 ? chosen[0].id : null, error: null };
+}
+
+export function categoryIdFromName(
+  text: string | null | undefined,
+  labels: ActivityLabel[],
+  typeId: number | null,
+  allowCreate: boolean,
+): { id: number | null; pendingName: string; error: string | null } {
+  const name = (text ?? '').trim();
+  const shared = name.toLowerCase();
+  if (!name || shared === 'general' || shared === 'none') {
+    return { id: null, pendingName: '', error: null };
   }
-  if (chosen.length === 1) {
-    return { activityId: chosen[0].id, error: null };
+  if (typeId == null) {
+    return allowCreate
+      ? { id: null, pendingName: '', error: 'Select a quotation type before using a category.' }
+      : { id: null, pendingName: '', error: null };
   }
-  const names = scopeNameList(hits, labels ?? [], typeId);
-  if (chosen.length === 0) {
-    const requested = (rowLabel ?? '').trim();
-    if (!requested && scopeLabelId == null) {
-      return {
-        activityId: null,
-        error: `Label is required for DSN ${dsn} and part ${part}. It matches ${names}.`,
-      };
+  const named = (labels ?? []).find((label) => label.typeId === typeId && label.name.trim().toLowerCase() === shared);
+  if (!named) {
+    if (!allowCreate) {
+      return { id: null, pendingName: '', error: null };
     }
-    const chosenName = resolved.id == null
-      ? 'General'
-      : (labels ?? []).find((label) => label.id === resolved.id)?.name ?? 'that label';
-    return {
-      activityId: null,
-      error: `Label ${chosenName} does not include DSN ${dsn} and part ${part} for this type. It matches ${names}.`,
-    };
+    if (name.length > 200) {
+      return { id: null, pendingName: '', error: 'Category must be 200 characters or fewer.' };
+    }
+    return { id: null, pendingName: name, error: null };
   }
-  const chosenName = resolved.id == null
-    ? 'General'
-    : (labels ?? []).find((label) => label.id === resolved.id)?.name ?? 'that label';
-  return {
-    activityId: null,
-    error: `DSN ${dsn} and part ${part} match more than one activity in ${chosenName}.`,
-  };
+  if (!isCategoryScope(named)) {
+    return { id: null, pendingName: '', error: `Category ${named.name} is already used by a label that is not a category.` };
+  }
+  return { id: named.id, pendingName: '', error: null };
 }
 
 function resolveScopeLabel(
@@ -627,21 +600,6 @@ function categoryScopes(activity: Activity, labels: ActivityLabel[], typeId: num
     && label.typeId === activity.typeId
     && (typeId == null || label.typeId === typeId)
     && activityHasLabel(activity, label));
-}
-
-function scopeNameList(activities: Activity[], labels: ActivityLabel[], typeId: number): string {
-  const names = new Set<string>();
-  for (const activity of activities) {
-    const scopes = categoryScopes(activity, labels, typeId);
-    if (!scopes.length) {
-      names.add('General');
-      continue;
-    }
-    for (const label of scopes) {
-      names.add(label.name);
-    }
-  }
-  return [...names].join(', ');
 }
 
 export function directActivityId(dsnNo: string, partNo: string, activities: Activity[]): number | null {

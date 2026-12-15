@@ -47,6 +47,8 @@ namespace Mahkias.Api.Helpers
 
         public string Label { get; set; }
 
+        public string Category { get; set; }
+
         public DateTime? QuotedDate { get; set; }
 
         public DateTime? ValidUntil { get; set; }
@@ -174,6 +176,7 @@ namespace Mahkias.Api.Helpers
                 var additionalInfo = OptionalLongText(source, form.AdditionalInfoColumn);
                 var location = OptionalBounded(source, form.LocationColumn, "Location", 1028, errors);
                 var label = CellOrDefault(source, form.LabelColumn, form.DefaultLabel);
+                var category = CellOrDefault(source, form.CategoryColumn, form.DefaultCategory);
 
                 if (!TryDate(string.IsNullOrWhiteSpace(quotedDateText) ? form.DefaultQuotedDate : quotedDateText, out var quotedDate))
                 {
@@ -261,6 +264,7 @@ namespace Mahkias.Api.Helpers
                     AdditionalInfo = additionalInfo,
                     Location = location,
                     Label = label?.Trim(),
+                    Category = category?.Trim(),
                     QuotedDate = quotedDate,
                     ValidUntil = validUntil,
                     UnitPrice = unit,

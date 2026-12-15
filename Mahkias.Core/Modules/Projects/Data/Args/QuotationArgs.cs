@@ -64,6 +64,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Args
         public int? CurrencyId { get; set; }
 
         public int? ActivityTypeId { get; set; }
+
+        public int? ActivityLabelId { get; set; }
     }
 
     public class QuotationChargeWrite
