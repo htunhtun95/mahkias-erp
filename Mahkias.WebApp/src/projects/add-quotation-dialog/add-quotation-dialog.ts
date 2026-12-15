@@ -1,5 +1,4 @@
 import { AfterViewInit, Component, ElementRef, OnDestroy, QueryList, ViewChild, ViewChildren, inject } from '@angular/core';
-import { TextFieldModule } from '@angular/cdk/text-field';
 import { FormsModule, NgModel } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
@@ -26,10 +25,11 @@ import {
   QuotationLine,
   Supplier,
 } from '../../core/services/project-api.service';
-import { ActivitySuggestion, directActivityId } from '../quotation-map';
-import { applyPartInput, applyPartPick, keepsSelectedMain, splitAlternativePartNumbers } from '../part-numbers';
+import { ActivitySuggestion, activitiesInQuotationScope, buildQuotationScopeIndex, buildQuotationTypeCatalog, matchIndexedQuotationScope, matchQuotationScope, quotationTypesForProject, QuotationScopeIndex, QuotationTypeCatalog } from '../quotation-map';
+import { applyPartInput, applyPartPick, splitAlternativePartNumbers } from '../part-numbers';
+import { inheritedActivityType } from '../quotation-activity-type';
+import { projectQuotationPartLink, standaloneQuotationPartLink } from '../quotation-part-link';
 import { duplicateSupplierReferenceMessage, hasDuplicateSupplierReference } from '../../suppliers/supplier-reference';
-import { activityHasLabel } from '../project/tabs/project-activities-tab/activity-structure';
 import { QuotationDateFieldComponent } from '../quotation-date-field/quotation-date-field';
 import { dateInputValue, pricedQuantity, quotationQuantity } from '../quotation-terms';
 import { LookupComboboxComponent } from '../lookup-combobox/lookup-combobox';
@@ -46,6 +46,7 @@ interface QuoteRow {
   dsnNo: string;
   partNo: string;
   description: string;
+  descriptionRows: number;
   condition: string;
   serialNo: string;
   tsn: string;
@@ -76,6 +77,7 @@ interface QuoteRow {
   typeId: number | null;
   typeName: string;
   activityTypeId: number | null;
+  activityTypeManual: boolean;
   partId: number | null;
   pickedPartNo: string | null;
   initialPartNo: string;
@@ -84,12 +86,21 @@ interface QuoteRow {
   initialActivityId: number | null;
   unitExplicit: boolean;
   totalExplicit: boolean;
+  combinedPart: boolean;
+  currencyMark: string;
+  moqText: string;
+  moqShort: boolean;
+  dsnInvalid: boolean;
+  partInvalid: boolean;
+  qtyInvalid: boolean;
+  priceInvalid: boolean;
+  leadInvalid: boolean;
 }
 
 @Component({
   selector: 'app-create-quotation-dialog',
   standalone: true,
-  imports: [FormsModule, MaterialModule, TextFieldModule, QuotationDateFieldComponent, LookupComboboxComponent, QuotationChargesComponent, SheetCellFocusDirective, DocumentManagerComponent, LeadTimeDaysDirective, WholeQuantityDirective, ActivitySuggestComponent],
+  imports: [FormsModule, MaterialModule, QuotationDateFieldComponent, LookupComboboxComponent, QuotationChargesComponent, SheetCellFocusDirective, DocumentManagerComponent, LeadTimeDaysDirective, WholeQuantityDirective, ActivitySuggestComponent],
   templateUrl: './add-quotation-dialog.html',
   styleUrl: './add-quotation-dialog.css',
 })
@@ -127,8 +138,11 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   readonly documentAccept = acceptedDocuments;
   quotationCode = this.creating ? '' : (this.prefill?.code ?? '');
   rowFilter = '';
+  private scopeIndex: QuotationScopeIndex = buildQuotationScopeIndex(this.data.activities ?? [], []);
+  private readonly projectTypeIds = this.scopeIndex.typeIds;
   quotationTypeId: number | null = this.startingQuotationType();
-  labelId: number | null = null;
+  scopeLabelId: number | null = this.prefill?.activityLabelId ?? null;
+  private labelsLoaded = !((this.data.projectId ?? 0) > 0 || (this.prefill?.projectIds?.[0] ?? 0) > 0);
   private labels: ActivityLabel[] = [];
   currencies: Currency[] = [];
   units: LookupValue[] = [];
@@ -153,12 +167,32 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   newSupplierName = '';
   newSupplierReference = '';
   referenceError = '';
+  private readonly typeCatalogs = new Map<number, QuotationTypeCatalog>();
+  private readonly currencyMarks = new Map<number, string>();
+  private indexedActivities: Activity[] | null = null;
+  private activityById = new Map<number, Activity>();
+  private scopedActivities: Activity[] = [];
+  private scopedKey = '';
   rows: QuoteRow[] = this.creating ? [] : this.initialRows();
   preparing = this.creating;
   submitted = false;
   isSaving = false;
   error = '';
-  private prepareTimer?: ReturnType<typeof setTimeout>;
+  private prepareFrame = 0;
+  private viewReady = false;
+  private listVersion = 0;
+  private visibleVersion = -1;
+  private visibleQuery = '';
+  private readonly paintChunk = 20;
+  private paintLimit = 20;
+  private paintFrame = 0;
+  private descriptionFitFrame = 0;
+  private paintedKey = '';
+  private paintedCache: QuoteRow[] = [];
+  partEditorKey = '';
+  lookupEditorKey = '';
+  private unitNameList: string[] = [];
+  private conditionNameList: string[] = [];
   private remarksFrame = 0;
   private readonly remarksMinHeight = 36;
   private readonly remarksMaxHeight = 160;
@@ -170,19 +204,24 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   ngAfterViewInit() {
     this.resizeRemarks();
     this.remarksFrame = requestAnimationFrame(() => this.resizeRemarks());
-    if (!this.preparing) {
-      return;
+    this.viewReady = true;
+    if (this.preparing) {
+      this.schedulePrepare();
     }
-    this.prepareTimer = setTimeout(() => {
-      this.prepareTimer = undefined;
-      this.rows = this.initialRows();
-      this.syncRowLookups();
-      this.preparing = false;
-    });
+    this.schedulePaint();
+    this.scheduleDescriptionFit();
   }
 
   ngOnDestroy() {
-    clearTimeout(this.prepareTimer);
+    if (this.prepareFrame) {
+      cancelAnimationFrame(this.prepareFrame);
+    }
+    if (this.paintFrame) {
+      cancelAnimationFrame(this.paintFrame);
+    }
+    if (this.descriptionFitFrame) {
+      cancelAnimationFrame(this.descriptionFitFrame);
+    }
     cancelAnimationFrame(this.remarksFrame);
     this.endColumnResize();
   }
@@ -259,6 +298,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     document.body.style.userSelect = '';
     document.removeEventListener('mousemove', this.onColumnResizeMove);
     document.removeEventListener('mouseup', this.endColumnResize);
+    this.refitDescriptions();
   };
 
   constructor() {
@@ -271,6 +311,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     this.api.units().subscribe({
       next: (units) => {
         this.units = units ?? [];
+        this.unitNameList = this.units.map((unit) => unit.name);
         for (const row of this.rows) {
           if (row.unitCode.trim()) {
             row.unitCode = canonicalUnit(row.unitCode, this.units);
@@ -286,6 +327,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     this.api.conditions().subscribe({
       next: (conditions) => {
         this.conditions = conditions ?? [];
+        this.conditionNameList = this.conditions.map((condition) => condition.name);
         for (const row of this.rows) {
           if (row.condition.trim()) {
             row.condition = canonicalCondition(row.condition, this.conditions);
@@ -296,12 +338,14 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     this.api.currencies().subscribe({
       next: (currencies) => {
         this.currencies = currencies;
+        this.rememberCurrencies();
         const base = currencies.find((currency) => currency.isDefault) ?? currencies.find((currency) => currency.code === 'USD');
         this.currencyId = base?.id ?? this.currencyId;
         for (const row of this.rows) {
           if (row.currencyId == null) {
             row.currencyId = this.currencyId;
           }
+          this.refreshRowView(row);
         }
       },
     });
@@ -344,125 +388,147 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   get awaitingQuotationType(): boolean {
-    return this.creating && !this.versionOf && !!this.linkedProjectId && this.distinctProjectTypeIds().length > 1 && this.quotationTypeId == null;
+    return this.creating && !this.versionOf && !!this.linkedProjectId && this.projectTypeIds.length > 1 && this.quotationTypeId == null;
+  }
+
+  get quotationTypeMissing(): boolean {
+    return this.quotationTypeId == null;
+  }
+
+  get quotationTypeErrorVisible(): boolean {
+    return this.quotationTypeMissing && (this.submitted || (!this.creatingSupplier && !!this.supplierId) || this.seen.size > 0);
   }
 
   get suggestActivities(): Activity[] {
-    if (this.quotationTypeId == null) {
-      return this.activities;
-    }
-    return this.activities.filter((activity) => activity.typeId === this.quotationTypeId);
+    return this.activitiesInScope();
+  }
+
+  get scopeLabels(): ActivityLabel[] {
+    return this.quotationTypeId == null ? [] : this.catalogFor(this.quotationTypeId).scopeLabels;
   }
 
   get quotationTypeChoices(): ActivityType[] {
-    const used = new Set(this.distinctProjectTypeIds());
-    if (!this.linkedProjectId || used.size === 0) {
-      return this.activityTypes;
-    }
-    const matched = this.activityTypes.filter((type) => used.has(type.id));
-    return matched.length ? matched : this.activityTypes;
-  }
-
-  get quoteLabels(): ActivityLabel[] {
-    return this.labels
-      .filter((label) => this.activities.some((activity) => activityHasLabel(activity, label)))
-      .sort((left, right) => {
-        const leftTime = labelTime(left);
-        const rightTime = labelTime(right);
-        if (leftTime !== rightTime) {
-          return leftTime - rightTime;
-        }
-        return left.id - right.id;
-      });
-  }
-
-  selectLabel(id: number | null) {
-    this.labelId = id;
+    return quotationTypesForProject(this.activityTypes, this.projectTypeIds, !!this.linkedProjectId);
   }
 
   onQuotationType(typeId: number | null) {
     this.quotationTypeId = typeId;
+    this.keepScopeLabel();
+    this.scopedKey = '';
     if (this.creating && !this.versionOf && this.linkedProjectId) {
       this.rowFilter = '';
-      this.labelId = null;
       this.rows = this.activityRows(typeId);
+      this.applyInheritedActivityTypes();
+      this.touchList();
+      this.resetPaint();
+      return;
     }
+    this.relinkRows();
+    this.applyInheritedActivityTypes();
+    this.touchList();
   }
 
-  private labelCountKey = Number.NaN;
-  private labelCountAll = 0;
-  private labelCountById = new Map<number, number>();
-  private visibleKey = Number.NaN;
+  onScopeLabel(id: number | null) {
+    this.scopeLabelId = id;
+    this.scopedKey = '';
+    if (this.creating && !this.versionOf && this.linkedProjectId) {
+      this.rowFilter = '';
+      this.rows = this.activityRows(this.quotationTypeId);
+      this.touchList();
+      this.resetPaint();
+      return;
+    }
+    this.relinkRows();
+    this.touchList();
+  }
+
   private visibleCache: QuoteRow[] = [];
-  private indexedActivities: Activity[] | null = null;
-  private activityById = new Map<number, Activity>();
-
-  labelCount(label: ActivityLabel | null): number {
-    const key = this.rowLinkKey();
-    if (key !== this.labelCountKey) {
-      this.labelCountKey = key;
-      this.recountLabels();
-    }
-    return label ? (this.labelCountById.get(label.id) ?? 0) : this.labelCountAll;
-  }
 
   get visibleRows(): QuoteRow[] {
-    const key = this.visibleRowsKey();
-    if (key === this.visibleKey) {
+    const query = this.rowFilter.trim().toLowerCase();
+    if (!query) {
+      return this.rows;
+    }
+    if (this.visibleQuery === query && this.visibleVersion === this.listVersion) {
       return this.visibleCache;
     }
-    this.visibleKey = key;
-    const query = this.rowFilter.trim().toLowerCase();
-    const label = this.labels.find((item) => item.id === this.labelId) ?? null;
-    this.visibleCache = this.rows.filter((row) => {
-      const matchesQuery = !query || row.dsnNo.toLowerCase().includes(query) || row.partNo.toLowerCase().includes(query);
-      return matchesQuery && this.matchesLabel(row, label);
-    });
+    this.visibleQuery = query;
+    this.visibleVersion = this.listVersion;
+    this.visibleCache = this.rows.filter((row) => row.dsnNo.toLowerCase().includes(query) || row.partNo.toLowerCase().includes(query));
     return this.visibleCache;
   }
 
-  private rowLinkKey(): number {
-    let hash = this.rows.length;
-    for (const row of this.rows) {
-      hash = Math.imul(hash, 33) ^ (row.activityId ?? 0);
+  get paintedRows(): QuoteRow[] {
+    const rows = this.visibleRows;
+    const filtered = this.rowFilter.trim();
+    const limit = filtered ? rows.length : Math.min(rows.length, this.paintLimit);
+    const key = `${this.listVersion}|${filtered}|${limit}|${rows.length}`;
+    if (key === this.paintedKey) {
+      return this.paintedCache;
     }
-    for (const label of this.labels) {
-      hash = Math.imul(hash, 33) ^ label.id ^ label.activityIds.length;
-    }
-    return hash;
+    this.paintedKey = key;
+    this.paintedCache = limit >= rows.length ? rows : rows.slice(0, limit);
+    return this.paintedCache;
   }
 
-  private visibleRowsKey(): number {
-    let hash = (this.labelId ?? 0) ^ (this.quotationTypeId ?? 0) ^ this.rowLinkKey();
-    const query = this.rowFilter;
-    for (let index = 0; index < query.length; index++) {
-      hash = Math.imul(hash, 33) ^ query.charCodeAt(index);
+  openPartEditor(row: QuoteRow) {
+    if (this.locked || this.partEditorKey === row.key) {
+      return;
     }
-    for (const row of this.rows) {
-      hash = Math.imul(hash, 33) ^ row.dsnNo.length ^ row.partNo.length;
-      for (let index = 0; index < row.dsnNo.length; index++) {
-        hash = (hash + row.dsnNo.charCodeAt(index)) | 0;
-      }
-      for (let index = 0; index < row.partNo.length; index++) {
-        hash = (hash + row.partNo.charCodeAt(index)) | 0;
-      }
-    }
-    return hash;
+    this.lookupEditorKey = '';
+    this.partEditorKey = row.key;
   }
 
-  private recountLabels() {
-    const counts = new Map<number, number>();
-    let all = 0;
-    for (const row of this.rows) {
-      all += 1;
-      for (const label of this.labels) {
-        if (this.matchesLabel(row, label)) {
-          counts.set(label.id, (counts.get(label.id) ?? 0) + 1);
-        }
-      }
+  releasePartEditor() {
+    this.partEditorKey = '';
+  }
+
+  openLookup(row: QuoteRow, field: 'unit' | 'condition') {
+    if (this.locked) {
+      return;
     }
-    this.labelCountAll = all;
-    this.labelCountById = counts;
+    const key = `${row.key}:${field}`;
+    if (this.lookupEditorKey === key) {
+      return;
+    }
+    this.partEditorKey = '';
+    this.lookupEditorKey = key;
+  }
+
+  openLookupChevron(event: MouseEvent, row: QuoteRow, field: 'unit' | 'condition') {
+    event.preventDefault();
+    event.stopPropagation();
+    this.openLookup(row, field);
+  }
+
+  releaseLookup() {
+    this.lookupEditorKey = '';
+  }
+
+  onDescription(row: QuoteRow, value: string) {
+    row.description = value;
+    row.descriptionRows = descriptionRowCount(value);
+  }
+
+  fitDescription(field: HTMLTextAreaElement | null) {
+    if (!field) {
+      return;
+    }
+    const value = field.value ?? '';
+    if (!value.trim()) {
+      field.style.removeProperty('height');
+      return;
+    }
+    field.style.setProperty('height', '44px', 'important');
+    if (field.scrollHeight <= field.clientHeight + 1) {
+      field.style.removeProperty('height');
+      return;
+    }
+    field.style.setProperty('height', `${field.scrollHeight}px`, 'important');
+  }
+
+  private touchList() {
+    this.listVersion++;
   }
 
   onDsn(row: QuoteRow) {
@@ -474,13 +540,16 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       return;
     }
     this.rowFilter = '';
-    this.labelId = null;
     this.rows = [...this.rows, ...Array.from({ length: 5 }, () => this.blankRow())];
+    this.touchList();
+    this.schedulePaint();
   }
 
   setDsn(row: QuoteRow, value: string) {
     row.dsnNo = value;
     this.onDsn(row);
+    this.refreshRowView(row);
+    this.touchList();
   }
 
   setPart(row: QuoteRow, value: string) {
@@ -500,6 +569,8 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       row.activityId = row.initialActivityId;
     }
     this.onPart(row);
+    this.refreshRowView(row);
+    this.touchList();
   }
 
   choosePartSuggestion(row: QuoteRow, suggestion: ActivitySuggestion) {
@@ -526,7 +597,9 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     row.description = (activity.description ?? '').trim();
     row.condition = this.lookupOrDefault(activity.condition, 'condition');
     row.unitCode = this.lookupOrDefault(activity.unit, 'unit');
-    row.activityTypeId = activity.typeId ?? null;
+    if (!row.activityTypeManual) {
+      row.activityTypeId = activity.typeId ?? this.quotationTypeId;
+    }
     row.quantity = this.activityQuantity(activity);
     row.usageOwned = false;
     if (!row.usageEdited.serialNo) {
@@ -545,6 +618,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       row.cso = (activity.cso ?? '').trim();
     }
     this.recalculate(row);
+    this.refreshRowView(row);
   }
 
   private chooseCatalogPart(row: QuoteRow, suggestion: ActivitySuggestion) {
@@ -556,10 +630,11 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     if (!row.description.trim() && suggestion.description.trim()) {
       row.description = suggestion.description.trim();
     }
+    this.refreshRowView(row);
   }
 
   partCombined(row: QuoteRow): boolean {
-    return splitAlternativePartNumbers(row.partNo).length > 1;
+    return row.combinedPart;
   }
 
   openDetails(row: QuoteRow) {
@@ -693,9 +768,11 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       if (!row.totalExplicit) {
         row.totalPrice = '';
       }
+      this.refreshRowView(row);
       return;
     }
     this.recalculate(row);
+    this.refreshRowView(row);
   }
 
   onTotal(row: QuoteRow) {
@@ -704,17 +781,21 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       if (!row.unitExplicit) {
         row.unitPrice = '';
       }
+      this.refreshRowView(row);
       return;
     }
     this.recalculate(row);
+    this.refreshRowView(row);
   }
 
   onQuantity(row: QuoteRow) {
     this.recalculate(row);
+    this.refreshRowView(row);
   }
 
   onMinimum(row: QuoteRow) {
     this.recalculate(row);
+    this.refreshRowView(row);
   }
 
   onQuantityBlur(row: QuoteRow) {
@@ -722,6 +803,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       row.quantity = '1';
     }
     this.recalculate(row);
+    this.refreshRowView(row);
   }
 
   private seen = new Set<string>();
@@ -753,7 +835,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     if (!this.creatingSupplier && !this.supplierId) {
       return 'Choose a supplier.';
     }
-    if (this.awaitingQuotationType) {
+    if (this.quotationTypeMissing) {
       return 'Select a quotation type.';
     }
     if (this.datesInvalid) {
@@ -800,6 +882,9 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     if (!this.creatingSupplier && !this.supplierId) {
       return this.supplierErrorVisible ? this.validationMessage : '';
     }
+    if (this.quotationTypeErrorVisible) {
+      return this.validationMessage;
+    }
     if (this.datesInvalid || this.dateOrderError || this.seen.size || readQuotationCharges(this.charges).error || this.rows.some((row) => this.isPriced(row) && (leadTimeInvalid(row.leadTime) || this.partCombined(row)))) {
       return this.validationMessage;
     }
@@ -834,11 +919,20 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
 
   onRowCurrency(row: QuoteRow) {
     row.currencyExplicit = true;
+    this.refreshRowView(row);
+  }
+
+  onLead(row: QuoteRow) {
+    this.refreshRowView(row);
+  }
+
+  onActivityType(row: QuoteRow, typeId: number | null) {
+    row.activityTypeId = typeId;
+    row.activityTypeManual = typeId !== this.quotationTypeId;
   }
 
   currencyMark(currencyId: number | null): string {
-    const currency = this.currencies.find((item) => item.id === currencyId);
-    return currency?.symbol || currency?.code || '$';
+    return this.markFor(currencyId);
   }
 
   get chargeSymbol(): string {
@@ -866,11 +960,11 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   get conditionNames(): string[] {
-    return this.conditions.map((condition) => condition.name);
+    return this.conditionNameList;
   }
 
   get unitNames(): string[] {
-    return this.units.map((unit) => unit.name);
+    return this.unitNameList;
   }
 
   normalizeUnit(row: QuoteRow) {
@@ -882,9 +976,10 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   cancel() {
-    if (!this.isSaving) {
-      this.dialogRef.close(false);
+    if (this.isSaving || this.preparing) {
+      return;
     }
+    this.dialogRef.close(false);
   }
 
   save() {
@@ -895,6 +990,10 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     this.error = '';
     const datesInvalid = this.revealInvalidDates();
     if (!this.supplierReady()) {
+      return;
+    }
+    if (this.quotationTypeMissing) {
+      this.error = 'Select a quotation type.';
       return;
     }
     if (datesInvalid) {
@@ -923,6 +1022,14 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       this.error = 'Enter one part number. Alternate parts are not used on quotations.';
       return;
     }
+    if (filled.some((row) => row.dsnNo.trim().length > 100)) {
+      this.error = 'DSN number must be 100 characters or fewer.';
+      return;
+    }
+    if (filled.some((row) => row.partNo.trim().length > 100)) {
+      this.error = 'Part number must be 100 characters or fewer.';
+      return;
+    }
     if (filled.some((row) => leadTimeInvalid(row.leadTime))) {
       this.error = 'Lead time must be a whole number of days, or left blank.';
       return;
@@ -936,34 +1043,56 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       return;
     }
 
-    const items: QuotationItemInput[] = filled.map((row) => ({
-      dsnNo: row.dsnNo.trim(),
-      partNo: row.partNo.trim(),
-      description: row.description.trim(),
-      condition: row.condition.trim(),
-      serialNo: row.serialNo.trim(),
-      tsn: row.tsn.trim(),
-      tso: row.tso.trim(),
-      csn: row.csn.trim(),
-      cso: row.cso.trim(),
-      remarks: row.remarks.trim(),
-      arc: row.arc.trim(),
-      location: row.location.trim(),
-      tags: row.tags.trim(),
-      additionalInfo: row.additionalInfo.trim(),
-      unit: row.unitCode.trim(),
-      leadTime: leadTimeDays(row.leadTime),
-      minimumQty: this.optionalQuantity(row.minimumQty),
-      unitPrice: this.money(row.unitPrice),
-      quantity: this.quantity(row),
-      totalPrice: this.money(row.totalPrice),
-      activityId: row.activityId,
-      partId: keepsSelectedMain(row.partNo, row.pickedPartNo) ? row.partId : null,
-      linkPart: row.activityId == null && !!row.partNo.trim() && !this.partCombined(row) && !this.partListedOnProject(row.partNo),
-      activityGroupId: null,
-      currencyId: row.currencyId ?? this.currencyId,
-      activityTypeId: row.activityTypeId,
-    }));
+    const items: QuotationItemInput[] = filled.map((row) => {
+      const partLink = this.linkedProjectId
+        ? projectQuotationPartLink({
+          dsnNo: row.dsnNo,
+          partNo: row.partNo,
+          partId: row.partId,
+          pickedPartNo: row.pickedPartNo,
+          activityId: row.activityId,
+        }, {
+          activities: this.activities,
+          labels: this.labels,
+          typeId: this.quotationTypeId,
+          scopeLabelId: this.scopeLabelId,
+          listedOnProject: this.partListedOnProject(row.partNo),
+        })
+        : standaloneQuotationPartLink({
+          partNo: row.partNo,
+          partId: row.partId,
+          pickedPartNo: row.pickedPartNo,
+          activityId: row.activityId,
+        }, this.partListedOnProject(row.partNo));
+      return {
+        dsnNo: row.dsnNo.trim(),
+        partNo: row.partNo.trim(),
+        description: row.description.trim(),
+        condition: row.condition.trim(),
+        serialNo: row.serialNo.trim(),
+        tsn: row.tsn.trim(),
+        tso: row.tso.trim(),
+        csn: row.csn.trim(),
+        cso: row.cso.trim(),
+        remarks: row.remarks.trim(),
+        arc: row.arc.trim(),
+        location: row.location.trim(),
+        tags: row.tags.trim(),
+        additionalInfo: row.additionalInfo.trim(),
+        unit: row.unitCode.trim(),
+        leadTime: leadTimeDays(row.leadTime),
+        minimumQty: this.optionalQuantity(row.minimumQty),
+        unitPrice: this.money(row.unitPrice),
+        quantity: this.quantity(row),
+        totalPrice: this.money(row.totalPrice),
+        activityId: row.activityId,
+        partId: partLink.partId,
+        linkPart: partLink.linkPart,
+        activityGroupId: null,
+        currencyId: row.currencyId ?? this.currencyId,
+        activityTypeId: row.activityTypeId,
+      };
+    });
 
     this.dialogRef.disableClose = true;
     let quotationSaved = false;
@@ -978,6 +1107,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
             validUntil: this.validUntil || null,
             remarks: this.remarks.trim(),
             quotationTypeId: this.quotationTypeId,
+            activityLabelId: this.scopeLabelId,
             sourceQuotationId: this.versionOf?.id ?? null,
             items,
             charges: charges.charges,
@@ -995,6 +1125,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
               validUntil: body.validUntil,
               remarks: body.remarks,
               quotationTypeId: body.quotationTypeId,
+              activityLabelId: body.activityLabelId,
               items: body.items,
               charges: body.charges,
               projectIds,
@@ -1156,9 +1287,15 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
           return;
         }
         this.labels = labels ?? [];
-        if (this.labelId != null && !this.quoteLabels.some((label) => label.id === this.labelId)) {
-          this.labelId = null;
-        }
+        this.labelsLoaded = true;
+        this.rebuildScopeIndex();
+        this.keepScopeLabel();
+        this.schedulePrepare();
+      },
+      error: () => {
+        this.labelsLoaded = true;
+        this.rebuildScopeIndex();
+        this.schedulePrepare();
       },
     });
   }
@@ -1186,22 +1323,14 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   distinctProjectTypeIds(): number[] {
-    const ids = new Set<number>();
-    for (const activity of this.activities) {
-      if (activity.typeId != null && activity.typeId > 0) {
-        ids.add(activity.typeId);
-      }
-    }
-    return [...ids];
+    return this.projectTypeIds;
   }
 
   private activityRows(typeId: number | null): QuoteRow[] {
-    if (this.distinctProjectTypeIds().length > 1 && typeId == null) {
+    if (this.projectTypeIds.length > 1 && typeId == null) {
       return [];
     }
-    return this.sortedActivities()
-      .filter((activity) => typeId == null || activity.typeId === typeId)
-      .map((activity) => this.rowFromActivity(activity, null));
+    return this.activitiesInScope().map((activity) => this.rowFromActivity(activity, null));
   }
 
   private initialRows(): QuoteRow[] {
@@ -1232,17 +1361,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   private sortedActivities(): Activity[] {
-    return [...this.activities].sort((left, right) => {
-      const leftKey = this.dsnKey(left.dsnNo);
-      const rightKey = this.dsnKey(right.dsnNo);
-      if (leftKey.numeric !== rightKey.numeric) {
-        return leftKey.numeric - rightKey.numeric;
-      }
-      if (leftKey.text !== rightKey.text) {
-        return leftKey.text < rightKey.text ? -1 : 1;
-      }
-      return left.id - right.id;
-    });
+    return this.sortActivities(this.activities);
   }
 
   private takeItem(activity: Activity, items: QuotationLine[], used: Set<number>): QuotationLine | null {
@@ -1262,6 +1381,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   private rowFromActivity(activity: Activity, item: QuotationLine | null): QuoteRow {
     const partNo = item?.partNo?.trim() || (activity.mainPartNo || activity.partNo || '').trim();
     const catalog = this.catalogSelection(activity, partNo);
+    const activityType = inheritedActivityType(item?.activityTypeId, this.quotationTypeId, activity.typeId ?? null);
     const row = this.priceRow({
       key: `activity-${activity.id}`,
       manual: false,
@@ -1297,9 +1417,19 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       currencyExplicit: item?.currencyId != null,
       typeId: activity.typeId ?? null,
       typeName: activity.typeId == null ? '' : (activity.type?.trim() || 'Type'),
-      activityTypeId: item ? (item.activityTypeId ?? null) : (activity.typeId ?? null),
+      activityTypeId: activityType.id,
+      activityTypeManual: activityType.manual,
     });
     return row;
+  }
+
+  private applyInheritedActivityTypes() {
+    for (const row of this.rows) {
+      if (row.activityTypeManual) {
+        continue;
+      }
+      row.activityTypeId = this.quotationTypeId;
+    }
   }
 
   private lookupOrDefault(value: string | null | undefined, kind: 'unit' | 'condition'): string {
@@ -1310,13 +1440,14 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
   }
 
   private rowFromItem(item: QuotationLine, index: number): QuoteRow {
-    const activityId = item.activityId ?? directActivityId(item.dsnNo ?? '', item.partNo ?? '', this.activities);
+    const activityId = item.activityId ?? this.matchRowActivity(item.dsnNo ?? '', item.partNo ?? '');
     const activity = this.activityFor(activityId);
     const partNo = item.partNo ?? '';
     const catalog = this.catalogSelection(activity, partNo);
     const storedId = item.isAlternativePart || item.partId == null || item.partId <= 0 ? null : item.partId;
     const partId = storedId ?? catalog.partId;
     const pickedPartNo = storedId ? partNo : catalog.pickedPartNo;
+    const activityType = inheritedActivityType(item.activityTypeId, this.quotationTypeId, activity?.typeId ?? null);
     return this.priceRow({
       key: `item-${item.id ?? index}`,
       manual: false,
@@ -1352,7 +1483,8 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       currencyExplicit: item.currencyId != null,
       typeId: activity?.typeId ?? null,
       typeName: activity?.typeId == null ? '' : (activity.type?.trim() || 'Type'),
-      activityTypeId: item.activityTypeId ?? null,
+      activityTypeId: activityType.id,
+      activityTypeManual: activityType.manual,
     });
   }
 
@@ -1388,27 +1520,50 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       typeId: this.quotationTypeId,
       typeName: this.activityTypes.find((type) => type.id === this.quotationTypeId)?.name ?? '',
       activityTypeId: this.quotationTypeId,
+      activityTypeManual: false,
     });
   }
 
-  private priceRow(row: Omit<QuoteRow, 'unitExplicit' | 'totalExplicit' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId'> & Partial<Pick<QuoteRow, 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId'>>): QuoteRow {
+  private priceRow(row: Omit<QuoteRow, 'descriptionRows' | 'activityTypeManual' | 'unitExplicit' | 'totalExplicit' | 'combinedPart' | 'currencyMark' | 'moqText' | 'moqShort' | 'dsnInvalid' | 'partInvalid' | 'qtyInvalid' | 'priceInvalid' | 'leadInvalid' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId'> & Partial<Pick<QuoteRow, 'activityTypeManual' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId'>>): QuoteRow {
     const partId = row.partId ?? null;
     const pickedPartNo = row.pickedPartNo ?? null;
+    const unitPrice = row.unitPrice ?? '';
+    const totalPrice = row.totalPrice ?? '';
     const priced: QuoteRow = {
       ...row,
+      partNo: row.partNo ?? '',
+      unitPrice,
+      totalPrice,
+      quantity: row.quantity ?? '',
+      minimumQty: row.minimumQty ?? '',
+      leadTime: row.leadTime ?? '',
+      description: row.description ?? '',
+      dsnNo: row.dsnNo ?? '',
       partId,
       pickedPartNo,
-      initialPartNo: row.initialPartNo ?? row.partNo,
+      initialPartNo: row.initialPartNo ?? row.partNo ?? '',
       initialPartId: row.initialPartId ?? partId,
       initialPickedPartNo: row.initialPickedPartNo ?? pickedPartNo,
       initialActivityId: row.initialActivityId ?? row.activityId,
-      unitExplicit: !!row.unitPrice.trim(),
-      totalExplicit: !!row.totalPrice.trim(),
+      activityTypeManual: row.activityTypeManual ?? false,
+      descriptionRows: 1,
+      unitExplicit: !!unitPrice.trim(),
+      totalExplicit: !!totalPrice.trim(),
+      combinedPart: false,
+      currencyMark: '$',
+      moqText: '',
+      moqShort: false,
+      dsnInvalid: false,
+      partInvalid: false,
+      qtyInvalid: false,
+      priceInvalid: false,
+      leadInvalid: false,
     };
     if (priced.unitExplicit && priced.totalExplicit && this.pricesMatch(priced)) {
       priced.totalExplicit = false;
     }
     this.recalculate(priced);
+    this.refreshRowView(priced);
     return priced;
   }
 
@@ -1421,24 +1576,96 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     return Math.abs(unit * this.effectiveQuantity(row) - total) <= 0.01;
   }
 
-  private matchesLabel(row: QuoteRow, label: ActivityLabel | null): boolean {
-    if (!label) {
-      return true;
-    }
-    const activity = this.activityFor(row.activityId);
-    return !!activity && activityHasLabel(activity, label);
-  }
-
   private activityFor(activityId: number | null): Activity | undefined {
-    if (this.indexedActivities !== this.activities) {
+    if (!this.activityById || this.indexedActivities !== this.activities) {
       this.indexedActivities = this.activities;
-      this.activityById = new Map(this.activities.map((activity) => [activity.id, activity]));
+      this.activityById = new Map((this.activities ?? []).map((activity) => [activity.id, activity]));
     }
     return activityId == null ? undefined : this.activityById.get(activityId);
   }
 
+  private schedulePrepare() {
+    if (!this.preparing || this.prepareFrame) {
+      return;
+    }
+    this.prepareFrame = requestAnimationFrame(() => {
+      this.prepareFrame = requestAnimationFrame(() => {
+        this.prepareFrame = 0;
+        this.finishPrepare();
+      });
+    });
+  }
+
+  private finishPrepare() {
+    if (!this.preparing || !this.viewReady || (this.creating && this.linkedProjectId && !this.labelsLoaded)) {
+      return;
+    }
+    this.rows = this.initialRows();
+    this.syncRowLookups();
+    this.touchList();
+    this.preparing = false;
+    this.resetPaint();
+  }
+
+  private rebuildScopeIndex() {
+    this.scopeIndex = buildQuotationScopeIndex(this.activities, this.labels);
+    this.typeCatalogs.clear();
+    this.scopedKey = '';
+    this.scopedActivities = [];
+  }
+
+  private catalogFor(typeId: number): QuotationTypeCatalog {
+    const cached = this.typeCatalogs?.get(typeId);
+    if (cached) {
+      return cached;
+    }
+    const catalog = buildQuotationTypeCatalog(this.activities, this.labels, typeId, this.scopeIndex);
+    this.typeCatalogs?.set(typeId, catalog);
+    return catalog;
+  }
+
+  private activitiesInScope(): Activity[] {
+    const key = `${this.quotationTypeId ?? ''}|${this.scopeLabelId ?? ''}`;
+    if (key === this.scopedKey) {
+      return this.scopedActivities;
+    }
+    this.scopedKey = key;
+    if (this.quotationTypeId == null) {
+      this.scopedActivities = this.sortActivities(activitiesInQuotationScope(this.activities, this.scopeIndex, null, this.scopeLabelId));
+    } else {
+      this.scopedActivities = this.catalogFor(this.quotationTypeId).activitiesByScope?.get(this.scopeLabelId) ?? [];
+    }
+    return this.scopedActivities;
+  }
+
+  private sortActivities(activities: Activity[]): Activity[] {
+    return [...activities].sort((left, right) => {
+      const leftKey = this.dsnKey(left.dsnNo);
+      const rightKey = this.dsnKey(right.dsnNo);
+      if (leftKey.numeric !== rightKey.numeric) {
+        return leftKey.numeric - rightKey.numeric;
+      }
+      if (leftKey.text !== rightKey.text) {
+        return leftKey.text < rightKey.text ? -1 : 1;
+      }
+      return left.id - right.id;
+    });
+  }
+
+  private keepScopeLabel() {
+    if (this.scopeLabelId != null && !this.scopeLabels.some((label) => label.id === this.scopeLabelId)) {
+      this.scopeLabelId = null;
+    }
+  }
+
+  private relinkRows() {
+    for (const row of this.rows) {
+      this.linkRow(row);
+    }
+  }
+
   private linkRow(row: QuoteRow) {
-    row.activityId = directActivityId(row.dsnNo, row.partNo, this.activities);
+    row.activityId = this.matchRowActivity(row.dsnNo, row.partNo);
     const activity = this.activityFor(row.activityId);
     row.typeId = activity?.typeId ?? null;
     row.typeName = row.typeId == null ? '' : (activity?.type?.trim() || 'Type');
@@ -1459,6 +1686,136 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
         row.cso = (activity?.cso ?? '').trim();
       }
     }
+    this.refreshRowView(row);
+  }
+
+  private matchRowActivity(dsnNo: string, partNo: string): number | null {
+    if (this.quotationTypeId == null) {
+      return matchQuotationScope(dsnNo, partNo, this.activitiesInScope(), this.labels, null, '', this.scopeLabelId).activityId;
+    }
+    return matchIndexedQuotationScope(this.catalogFor(this.quotationTypeId), dsnNo, partNo, this.labels, '', this.scopeLabelId).activityId;
+  }
+
+  private rememberCurrencies() {
+    if (!this.currencyMarks) {
+      return;
+    }
+    this.currencyMarks.clear();
+    for (const currency of this.currencies ?? []) {
+      this.currencyMarks.set(currency.id, currency.symbol || currency.code || '$');
+    }
+  }
+
+  private markFor(currencyId: number | null): string {
+    if (currencyId == null || !this.currencyMarks) {
+      return '$';
+    }
+    return this.currencyMarks.get(currencyId) || '$';
+  }
+
+  private resetPaint() {
+    this.paintLimit = this.paintChunk;
+    this.partEditorKey = '';
+    this.lookupEditorKey = '';
+    this.paintedKey = '';
+    if (this.paintFrame) {
+      cancelAnimationFrame(this.paintFrame);
+      this.paintFrame = 0;
+    }
+    this.schedulePaint();
+  }
+
+  private schedulePaint() {
+    if (this.paintFrame || this.paintLimit >= this.rows.length) {
+      this.scheduleDescriptionFit();
+      return;
+    }
+    this.paintFrame = requestAnimationFrame(() => {
+      this.paintFrame = 0;
+      if (this.paintLimit < this.rows.length) {
+        this.paintLimit = Math.min(this.rows.length, this.paintLimit + this.paintChunk);
+        this.schedulePaint();
+      }
+      this.scheduleDescriptionFit();
+    });
+  }
+
+  private refitDescriptions() {
+    const fields = this.quoteSheet?.nativeElement.querySelectorAll<HTMLTextAreaElement>('textarea.line-description');
+    fields?.forEach((field) => {
+      delete field.dataset['fitted'];
+    });
+    this.scheduleDescriptionFit();
+  }
+
+  private scheduleDescriptionFit() {
+    if (this.descriptionFitFrame) {
+      return;
+    }
+    this.descriptionFitFrame = requestAnimationFrame(() => {
+      this.descriptionFitFrame = 0;
+      const fields = this.quoteSheet?.nativeElement.querySelectorAll<HTMLTextAreaElement>('textarea.line-description');
+      if (!fields?.length) {
+        return;
+      }
+      let budget = 8;
+      for (const field of fields) {
+        if (field.dataset['fitted'] === '1') {
+          continue;
+        }
+        const value = field.value ?? '';
+        field.dataset['fitted'] = '1';
+        if (!value.trim()) {
+          field.style.removeProperty('height');
+          continue;
+        }
+        this.fitDescription(field);
+        budget--;
+        if (budget === 0) {
+          this.scheduleDescriptionFit();
+          return;
+        }
+      }
+    });
+  }
+
+  private refreshRowView(row: QuoteRow | null | undefined) {
+    if (!row) {
+      return;
+    }
+    const description = row.description ?? '';
+    const partNo = row.partNo ?? '';
+    const dsnNo = row.dsnNo ?? '';
+    const unitPrice = row.unitPrice ?? '';
+    const totalPrice = row.totalPrice ?? '';
+    const quantity = row.quantity ?? '';
+    const leadTime = row.leadTime ?? '';
+    row.description = description;
+    row.partNo = partNo;
+    row.dsnNo = dsnNo;
+    row.unitPrice = unitPrice;
+    row.totalPrice = totalPrice;
+    row.quantity = quantity;
+    row.leadTime = leadTime;
+    row.descriptionRows = descriptionRowCount(description);
+    row.combinedPart = splitAlternativePartNumbers(partNo).length > 1;
+    const priced = !!unitPrice.trim() || !!totalPrice.trim();
+    row.dsnInvalid = priced && this.requiresDsn && !dsnNo.trim();
+    row.partInvalid = priced && (!partNo.trim() || row.combinedPart);
+    row.qtyInvalid = priced && !isWholeQuantity(quantity, true);
+    row.leadInvalid = leadTimeInvalid(leadTime);
+    row.priceInvalid = false;
+    if (priced && (unitPrice.trim() || totalPrice.trim())) {
+      if (unitPrice.trim() && this.money(unitPrice) == null) {
+        row.priceInvalid = true;
+      } else if (totalPrice.trim() && this.money(totalPrice) == null) {
+        row.priceInvalid = true;
+      }
+    }
+    row.currencyMark = this.markFor(row.currencyId ?? null);
+    const note = this.moqNote(row);
+    row.moqText = note?.text ?? '';
+    row.moqShort = !!note?.short;
   }
 
   get activityTypeOptions(): { id: number; name: string }[] {
@@ -1590,7 +1947,10 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function labelTime(label: ActivityLabel): number {
-  const parsed = Date.parse(label.createdAt ?? '');
-  return Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
+function descriptionRowCount(value: string): number {
+  const text = value ?? '';
+  if (!text.includes('\n')) {
+    return 1;
+  }
+  return Math.min(Math.max(text.split('\n').length, 1), 8);
 }

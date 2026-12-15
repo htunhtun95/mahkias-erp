@@ -196,6 +196,12 @@ BEGIN
                 AND Existing.ActivityId = I.ActivityId
           );
 
+        DECLARE @IdentityIds NVARCHAR(MAX) = (
+            SELECT STRING_AGG(CAST(ActivityId AS NVARCHAR(20)), N',')
+            FROM @Inserted
+        );
+        EXEC dbo.ValidateActivityIdentities @ProjectId = @ProjectId, @ActivityIds = @IdentityIds;
+
         COMMIT TRANSACTION;
         SELECT InsertedCount = (SELECT COUNT(*) FROM @Inserted);
     END TRY

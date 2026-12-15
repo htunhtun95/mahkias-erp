@@ -9,6 +9,7 @@ using Mahkias.Core.Modules.Projects.Data.Args;
 using Mahkias.Core.Modules.Projects.Data.Result;
 using Mahkias.Data;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Text.Json;
@@ -115,7 +116,7 @@ namespace Mahkias.Api.Controllers
             {
                 updated = await _uow.Quotations.UpdateAsync(id, prepared.Args);
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex) when (ex is InvalidOperationException || ex is SqlException)
             {
                 return BadRequest(new { message = ex.Message });
             }
@@ -162,7 +163,7 @@ namespace Mahkias.Api.Controllers
             {
                 id = await _uow.Quotations.ImportAsync(prepared.Args, null, HttpContext.RequestAborted);
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex) when (ex is InvalidOperationException || ex is SqlException)
             {
                 return BadRequest(new { message = ex.Message });
             }
@@ -209,6 +210,7 @@ namespace Mahkias.Api.Controllers
                 ProjectIds = new List<int> { projectId },
                 Remarks = TrimOptional(form.Remarks),
                 QuotationTypeId = form.QuotationTypeId,
+                ActivityLabelId = form.ActivityLabelId,
                 SourceQuotationId = form.SourceQuotationId,
                 Items = items,
                 Charges = charges.Charges,
@@ -262,7 +264,7 @@ namespace Mahkias.Api.Controllers
                 }
                 return Ok(saved);
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex) when (ex is InvalidOperationException || ex is SqlException)
             {
                 return BadRequest(new { message = ex.Message });
             }
@@ -317,6 +319,7 @@ namespace Mahkias.Api.Controllers
                 ProjectIds = new List<int> { projectId },
                 Remarks = TrimOptional(form.Remarks),
                 QuotationTypeId = form.QuotationTypeId,
+                ActivityLabelId = form.ActivityLabelId,
                 SourceQuotationId = form.SourceQuotationId,
                 Items = items,
                 Charges = charges.Charges,
@@ -367,7 +370,7 @@ namespace Mahkias.Api.Controllers
                 await this.WriteAll(_uow, prepared.Args.ProjectIds, documentAction, documentSummary);
                 return Ok(saved);
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex) when (ex is InvalidOperationException || ex is SqlException)
             {
                 return BadRequest(new { message = ex.Message });
             }
@@ -458,6 +461,7 @@ namespace Mahkias.Api.Controllers
                     tags = Suggest(sheet.Columns, "tags", "tag", "tagtype"),
                     additionalInfo = Suggest(sheet.Columns, "additionalinfo", "additionalinformation"),
                     location = Suggest(sheet.Columns, "location", "itemlocation", "linelocation"),
+                    label = Suggest(sheet.Columns, "activitylabel", "label"),
                     quotedDate = Suggest(sheet.Columns, "quoteddate", "quotedate", "quotationdate", "quotedon"),
                     validUntil = Suggest(sheet.Columns, "validuntil", "validto", "expirydate", "expiry", "validthru"),
                     unitPrice = Suggest(sheet.Columns, "unitprice", "price", "unitcost"),
@@ -569,6 +573,7 @@ namespace Mahkias.Api.Controllers
                         tags = row.Tags,
                         additionalInfo = row.AdditionalInfo,
                         location = row.Location,
+                        label = row.Label,
                         unitPrice = unit,
                         quantity,
                         totalPrice = total,
@@ -676,6 +681,15 @@ namespace Mahkias.Api.Controllers
                 {
                     errors.Add(new ActivityImportIssue { Row = entry.row, Field = "Part No", Message = "Part number is required." });
                 }
+                else if (entry.item.PartNo.Trim().Length > 100)
+                {
+                    errors.Add(new ActivityImportIssue { Row = entry.row, Field = "Part No", Message = "Part number must be 100 characters or fewer." });
+                }
+
+                if (!string.IsNullOrWhiteSpace(entry.item.DsnNo) && entry.item.DsnNo.Trim().Length > 100)
+                {
+                    errors.Add(new ActivityImportIssue { Row = entry.row, Field = "DSN No", Message = "DSN number must be 100 characters or fewer." });
+                }
 
                 if (!string.IsNullOrWhiteSpace(entry.item.Condition) && entry.item.Condition.Trim().Length > 100)
                 {
@@ -723,7 +737,9 @@ namespace Mahkias.Api.Controllers
                 }
 
                 if ((projectIds.Count > 0 && string.IsNullOrWhiteSpace(entry.item.DsnNo))
+                    || (!string.IsNullOrWhiteSpace(entry.item.DsnNo) && entry.item.DsnNo.Trim().Length > 100)
                     || string.IsNullOrWhiteSpace(entry.item.PartNo)
+                    || entry.item.PartNo.Trim().Length > 100
                     || (!string.IsNullOrWhiteSpace(entry.item.Condition) && entry.item.Condition.Trim().Length > 100)
                     || (!string.IsNullOrWhiteSpace(entry.item.Unit) && entry.item.Unit.Trim().Length > 100)
                     || (!string.IsNullOrWhiteSpace(entry.item.Location) && entry.item.Location.Trim().Length > 1028)
@@ -791,6 +807,7 @@ namespace Mahkias.Api.Controllers
                 ValidUntil = request.ValidUntil?.Date,
                 Remarks = TrimOptional(request.Remarks),
                 QuotationTypeId = request.QuotationTypeId is > 0 ? request.QuotationTypeId : null,
+                ActivityLabelId = request.ActivityLabelId is > 0 ? request.ActivityLabelId : null,
                 SourceQuotationId = request.SourceQuotationId is > 0 ? request.SourceQuotationId : null,
                 ProjectIds = projectIds,
                 Items = writes,
@@ -896,7 +913,8 @@ namespace Mahkias.Api.Controllers
             int? currencyId)
         {
             QuotationMapActivity match = null;
-            if (item.ActivityId.HasValue)
+            var mappedByClient = item.ActivityId is > 0;
+            if (mappedByClient)
             {
                 match = activities.FirstOrDefault(activity => activity.Id == item.ActivityId.Value);
                 if (match == null)
@@ -909,15 +927,21 @@ namespace Mahkias.Api.Controllers
                 match = QuotationAllocator.Direct(item.DsnNo, item.PartNo, activities);
             }
 
+            var linkPart = CatalogLink(item.LinkPart, activities.Count > 0 && mappedByClient);
             if (match == null)
             {
-                writes.Add(WriteItem(item, null, null, false, null, item.DsnNo, quantity, unit, total, currencyId));
+                writes.Add(WriteItem(item, null, null, false, null, item.DsnNo, quantity, unit, total, currencyId, linkPart));
                 return null;
             }
 
             var slice = QuotationAllocator.Allocate(quantity, new[] { match }, item.PartNo)[0];
-            writes.Add(WriteItem(item, slice.ActivityId, null, slice.IsAlternativePart, slice.AlternativePartId, item.DsnNo, quantity, unit, total, currencyId));
+            writes.Add(WriteItem(item, slice.ActivityId, null, slice.IsAlternativePart, slice.AlternativePartId, item.DsnNo, quantity, unit, total, currencyId, linkPart));
             return null;
+        }
+
+        private static bool CatalogLink(bool requested, bool mappedProjectActivity)
+        {
+            return mappedProjectActivity ? false : requested;
         }
 
         private static QuotationItemWrite WriteItem(
@@ -930,7 +954,8 @@ namespace Mahkias.Api.Controllers
             int quantity,
             decimal? unit,
             decimal? total,
-            int? currencyId)
+            int? currencyId,
+            bool linkPart)
         {
             return new QuotationItemWrite
             {
@@ -961,7 +986,7 @@ namespace Mahkias.Api.Controllers
                 TotalPrice = total,
                 CurrencyId = currencyId,
                 PartId = item.PartId is > 0 ? item.PartId : null,
-                LinkPart = item.LinkPart,
+                LinkPart = linkPart,
             };
         }
 

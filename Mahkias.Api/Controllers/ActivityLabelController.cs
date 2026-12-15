@@ -44,7 +44,7 @@ namespace Mahkias.Api.Controllers
                 return BadRequest(new { message = "Label name and type are required." });
             }
 
-            var created = await _uow.ActivityLabels.CreateAsync(projectId, request.Name, request.TypeId);
+            var created = await _uow.ActivityLabels.CreateAsync(projectId, request.Name, request.TypeId, request.IsCategory ?? true);
             if (!string.IsNullOrEmpty(created.Error))
             {
                 return BadRequest(new { message = created.Error });
@@ -61,6 +61,7 @@ namespace Mahkias.Api.Controllers
                 ProjectId = projectId,
                 Name = request.Name.Trim(),
                 TypeId = request.TypeId,
+                IsCategory = request.IsCategory ?? true,
                 CreatedAt = DateTime.Now,
             });
         }
@@ -73,7 +74,7 @@ namespace Mahkias.Api.Controllers
                 return BadRequest(new { message = "Label name is required." });
             }
 
-            var updated = await _uow.ActivityLabels.RenameAsync(id, projectId, request.Name);
+            var updated = await _uow.ActivityLabels.RenameAsync(id, projectId, request.Name, request.IsCategory);
             if (!string.IsNullOrEmpty(updated?.Error))
             {
                 return BadRequest(new { message = updated.Error });
@@ -91,8 +92,15 @@ namespace Mahkias.Api.Controllers
         [HttpDelete("/api/projects/{projectId}/activity-labels/{id}")]
         public async Task<IActionResult> Delete(int projectId, int id)
         {
-            var deleted = await _uow.ActivityLabels.DeleteAsync(id, projectId);
-            return deleted ? NoContent() : NotFound();
+            try
+            {
+                var deleted = await _uow.ActivityLabels.DeleteAsync(id, projectId);
+                return deleted ? NoContent() : NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         [HttpDelete("/api/projects/{projectId}/activities/{activityId}/labels/{labelId}")]
@@ -166,6 +174,8 @@ namespace Mahkias.Api.Controllers
         public string Name { get; set; }
 
         public int TypeId { get; set; }
+
+        public bool? IsCategory { get; set; }
     }
 
     public class ActivityLabelMembersRequest

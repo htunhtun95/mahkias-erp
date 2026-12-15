@@ -2,6 +2,7 @@ import { AfterViewInit, Component, ElementRef, inject, OnDestroy, OnInit, ViewCh
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
+import { closeOnEscape } from '../../core/close-on-escape';
 import { ProjectApiService } from '../../core/services/project-api.service';
 import { MarkdownViewComponent } from '../markdown-view/markdown-view';
 import { parseTags, serializeTags } from '../quotation-tags';
@@ -64,6 +65,10 @@ export class QuotationItemDetailsDialog implements OnInit, AfterViewInit, OnDest
   additionalInfo = this.data.additionalInfo ?? '';
   readonly readOnly = !!this.data.readOnly;
   error = '';
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   ngAfterViewInit() {
     this.resizeTextAreas();

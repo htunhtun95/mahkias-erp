@@ -96,6 +96,8 @@ namespace Mahkias.Api.Modules.Projects
 
         public int? QuotationTypeId { get; set; }
 
+        public int? ActivityLabelId { get; set; }
+
         public int? SourceQuotationId { get; set; }
 
         public List<QuotationItemRequest> Items { get; set; } = new List<QuotationItemRequest>();
@@ -120,6 +122,8 @@ namespace Mahkias.Api.Modules.Projects
         public string Remarks { get; set; }
 
         public int? QuotationTypeId { get; set; }
+
+        public int? ActivityLabelId { get; set; }
 
         public int? SourceQuotationId { get; set; }
 
@@ -171,6 +175,10 @@ namespace Mahkias.Api.Modules.Projects
         public string AdditionalInfoColumn { get; set; }
 
         public string LocationColumn { get; set; }
+
+        public string LabelColumn { get; set; }
+
+        public string DefaultLabel { get; set; }
 
         public string QuotedDateColumn { get; set; }
 

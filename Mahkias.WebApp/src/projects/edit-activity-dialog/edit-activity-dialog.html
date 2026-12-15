@@ -24,7 +24,7 @@
     <div class="field-grid">
       <label class="field" [class.invalid]="dsnInvalid">
         <span>DSN No<span class="req" aria-hidden="true">*</span></span>
-        <input formControlName="dsnNo" autocomplete="off" />
+        <input formControlName="dsnNo" maxlength="100" autocomplete="off" />
         @if (dsnInvalid) {
           <p class="hint">DSN no is required.</p>
         }

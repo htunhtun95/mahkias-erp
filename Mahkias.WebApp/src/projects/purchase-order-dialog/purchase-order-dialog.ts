@@ -379,9 +379,10 @@ export class PurchaseOrderDialogComponent implements OnInit {
   }
 
   close() {
-    if (!this.saving) {
-      this.dialogRef.close(false);
+    if (this.saving || this.loading) {
+      return;
     }
+    this.dialogRef.close(false);
   }
 
   addLine() {

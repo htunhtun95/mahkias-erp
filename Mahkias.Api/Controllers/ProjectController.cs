@@ -288,6 +288,18 @@ namespace Mahkias.Api.Controllers
                     return BadRequest(new { message = string.IsNullOrEmpty(assigned.Error) ? "The label could not be assigned." : assigned.Error });
                 }
             }
+            else
+            {
+                try
+                {
+                    await _uow.Activities.EnsureIdentitiesAsync(id, createdId);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    await _uow.Activities.DeleteAsync(createdId);
+                    return BadRequest(new { message = ex.Message });
+                }
+            }
 
             await RecordAsync(id, "ActivityAdded", ProjectHistoryText.Added(request));
 
@@ -304,7 +316,15 @@ namespace Mahkias.Api.Controllers
             }
 
             var activities = (request?.Activities ?? new List<CreateActivityRequest>()).Select(activity => ToArgs(id, activity)).ToList();
-            var inserted = await _uow.Activities.BulkInsertAsync(id, activities, linkParts: true);
+            int inserted;
+            try
+            {
+                inserted = await _uow.Activities.BulkInsertAsync(id, activities, linkParts: true);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
             if (inserted > 0)
             {
                 await RecordAsync(id, "ActivityAdded", ProjectHistoryText.Added(activities));
@@ -464,7 +484,15 @@ namespace Mahkias.Api.Controllers
                 CSN = row.CSN,
                 CSO = row.CSO
             }).ToList();
-            var inserted = await _uow.Activities.BulkInsertAsync(id, activities);
+            int inserted;
+            try
+            {
+                inserted = await _uow.Activities.BulkInsertAsync(id, activities);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
             if (inserted > 0)
             {
                 await RecordAsync(id, "ActivityAdded", ProjectHistoryText.Added(activities));

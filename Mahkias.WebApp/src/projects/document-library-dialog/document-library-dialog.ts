@@ -90,7 +90,7 @@ export class DocumentLibraryDialog implements AfterViewInit {
       },
       error: (error: HttpErrorResponse) => {
         this.saving = false;
-        this.dialogRef.disableClose = false;
+        this.dialogRef.disableClose = true;
         this.error = error.error?.message || 'The documents could not be saved.';
       },
     });

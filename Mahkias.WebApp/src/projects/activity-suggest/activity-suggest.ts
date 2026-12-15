@@ -1,6 +1,6 @@
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, TemplateRef, ViewChild, ViewContainerRef, inject } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, TemplateRef, ViewChild, ViewContainerRef, inject } from '@angular/core';
 import { Subject, Subscription, of } from 'rxjs';
 import { catchError, debounceTime, switchMap } from 'rxjs/operators';
 import { Activity, PartSuggestion, ProjectApiService } from '../../core/services/project-api.service';
@@ -150,13 +150,14 @@ import { ActivitySuggestion, activitySuggestions } from '../quotation-map';
     }
   `,
 })
-export class ActivitySuggestComponent implements OnChanges, OnDestroy {
+export class ActivitySuggestComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() value = '';
   @Input() activities: Activity[] = [];
   @Input() disabled = false;
   @Input() readOnly = false;
   @Input() ariaLabel = 'Activity';
   @Input() includeParts = false;
+  @Input() takeFocus = false;
   @Output() valueChange = new EventEmitter<string>();
   @Output() picked = new EventEmitter<ActivitySuggestion>();
   @Output() blurred = new EventEmitter<void>();
@@ -197,9 +198,17 @@ export class ActivitySuggestComponent implements OnChanges, OnDestroy {
     });
   }
 
+  ngAfterViewInit() {
+    if (this.takeFocus && !this.disabled && !this.readOnly) {
+      this.origin?.nativeElement.focus();
+    }
+  }
+
   ngOnChanges() {
     this.latestQuery = this.value ?? '';
-    this.refresh(false);
+    if (this.focused) {
+      this.refresh(false);
+    }
   }
 
   ngOnDestroy() {

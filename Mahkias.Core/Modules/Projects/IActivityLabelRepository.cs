@@ -11,9 +11,9 @@ namespace Mahkias.Core.Modules.Projects
     {
         Task<IReadOnlyList<ActivityLabelResult>> ListAsync(int projectId);
 
-        Task<ActivityGroupAssignResult> CreateAsync(int projectId, string name, int typeId);
+        Task<ActivityGroupAssignResult> CreateAsync(int projectId, string name, int typeId, bool isCategory = true);
 
-        Task<ActivityGroupAssignResult> RenameAsync(int id, int projectId, string name);
+        Task<ActivityGroupAssignResult> RenameAsync(int id, int projectId, string name, bool? isCategory = null);
 
         Task<ActivityGroupAssignResult> AssignActivityAsync(int projectId, int activityId, int typeId, string name);
 

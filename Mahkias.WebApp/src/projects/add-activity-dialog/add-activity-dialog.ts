@@ -8,7 +8,8 @@ import { AutoGrowDirective } from '../../core/auto-grow';
 import { blockEnterSubmit } from '../../core/block-enter-submit';
 import { closeOnEscape } from '../../core/close-on-escape';
 import { whileBusy } from '../../core/while-busy';
-import { ActivityType, LookupValue, PartSuggestion, ProjectApiService } from '../../core/services/project-api.service';
+import { Activity, ActivityLabel, ActivityType, LookupValue, PartSuggestion, ProjectApiService } from '../../core/services/project-api.service';
+import { newActivityIdentityConflict } from '../activity-identity';
 import { LookupComboboxComponent } from '../lookup-combobox/lookup-combobox';
 import { applyPartInput, applyPartPick, partNumberPreview, PartPickState } from '../part-numbers';
 import { canonicalCondition, canonicalUnit } from '../quotation-lookups';
@@ -47,7 +48,7 @@ export class AddActivityDialog implements AfterViewInit, OnDestroy {
   private dialog = inject(MatDialog);
   private dialogRef = inject(MatDialogRef<AddActivityDialog>);
   private host = inject(ElementRef<HTMLElement>);
-  private data = inject<{ projectId: number; types: ActivityType[] }>(MAT_DIALOG_DATA);
+  private data = inject<{ projectId: number; types: ActivityType[]; activities?: Activity[]; labels?: ActivityLabel[] }>(MAT_DIALOG_DATA);
   private lastRowSub: Subscription | null = null;
   private suppressLastRowWatch = false;
   private readonly onHostWheel = (event: WheelEvent) => this.handleHostWheel(event);
@@ -268,6 +269,17 @@ export class AddActivityDialog implements AfterViewInit, OnDestroy {
 
     if (filled.some((row) => String(row.label ?? '').trim().length > 200)) {
       this.error = 'Label names must be 200 characters or fewer.';
+      return;
+    }
+
+    if (filled.some((row) => String(row.dsnNo ?? '').trim().length > 100)) {
+      this.error = 'DSN no must be 100 characters or fewer.';
+      return;
+    }
+
+    const identityError = newActivityIdentityConflict(this.data.activities ?? [], this.data.labels ?? [], filled);
+    if (identityError) {
+      this.error = identityError;
       return;
     }
 

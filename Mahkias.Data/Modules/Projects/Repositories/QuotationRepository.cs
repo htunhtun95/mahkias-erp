@@ -232,7 +232,7 @@ ORDER BY AP.ActivityId, AP.SortOrder, AP.Id;";
             var items = new List<QuotationListItem>();
             using var command = new SqlCommand(@"
 SELECT Q.Id, Q.SupplierId, S.Name AS SupplierName, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-       Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
+       Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, Q.ActivityLabelId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
        (
            SELECT COUNT(*)
            FROM projects.Quotations Chain
@@ -252,7 +252,7 @@ WHERE QP.ProjectId = @ProjectId
   AND Q.IsLatest = 1
   AND S.IsDeleted = 0
 GROUP BY Q.Id, Q.SupplierId, S.Name, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-         Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, AT.Name, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
+         Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, Q.ActivityLabelId, AT.Name, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
          Q.CurrencyId, C.Code, C.Symbol, Q.ExchangeRate, Q.BaseTotalAmount
 ORDER BY Q.CreatedAt DESC, Q.Id DESC");
             command.Parameters.AddInt("ProjectId", projectId);
@@ -275,6 +275,7 @@ ORDER BY Q.CreatedAt DESC, Q.Id DESC");
                         QuotedDate = reader.ReadNullableDateTimeValue("QuotedDate"),
                         ValidUntil = reader.ReadNullableDateTimeValue("ValidUntil"),
                         QuotationTypeId = reader.ReadNullableIntValue("QuotationTypeId"),
+                        ActivityLabelId = reader.ReadNullableIntValue("ActivityLabelId"),
                         QuotationType = reader.ReadNullableStringValue("QuotationType"),
                         VersionNumber = reader.ReadIntValue("VersionNumber"),
                         IsLatest = reader.ReadBooleanValue("IsLatest"),
@@ -312,6 +313,7 @@ ORDER BY Q.CreatedAt DESC, Q.Id DESC");
                 QuotedDate = reader.ReadNullableDateTimeValue("QuotedDate"),
                 ValidUntil = reader.ReadNullableDateTimeValue("ValidUntil"),
                 QuotationTypeId = reader.ReadNullableIntValue("QuotationTypeId"),
+                        ActivityLabelId = reader.ReadNullableIntValue("ActivityLabelId"),
                 QuotationType = reader.ReadNullableStringValue("QuotationType"),
                 VersionNumber = reader.ReadIntValue("VersionNumber"),
                 IsLatest = reader.ReadBooleanValue("IsLatest"),
@@ -346,7 +348,7 @@ ORDER BY Q.CreatedAt DESC, Q.Id DESC");
             var items = new List<QuotationListItem>();
             using var command = new SqlCommand(@"
 SELECT Q.Id, Q.SupplierId, S.Name AS SupplierName, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-       Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
+       Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, Q.ActivityLabelId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
        (
            SELECT COUNT(*)
            FROM projects.Quotations Chain
@@ -385,7 +387,7 @@ WHERE Q.IsDeleted = 0
       )
   )
 GROUP BY Q.Id, Q.SupplierId, S.Name, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-         Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, AT.Name, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
+         Q.QuotedDate, Q.ValidUntil, Q.QuotationTypeId, Q.ActivityLabelId, AT.Name, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
          Q.CurrencyId, C.Code, C.Symbol, Q.ExchangeRate, Q.BaseTotalAmount
 ORDER BY TRY_CONVERT(bigint, SUBSTRING(Q.Code, NULLIF(PATINDEX(N'%[0-9]%', Q.Code), 0), 20)) DESC,
          Q.Code DESC, Q.Id DESC", _connection);
@@ -450,7 +452,7 @@ ORDER BY Q.VersionNumber, Q.Id", _connection);
             QuotationDetailResult detail = null;
             using var command = new SqlCommand(@"
 SELECT Q.Id, Q.SupplierId, S.Name AS SupplierName, Q.Code, Q.SupplierReference, Q.CreatedAt, Q.ModifiedAt,
-       Q.QuotedDate, Q.ValidUntil, Q.Remarks, Q.QuotationTypeId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
+       Q.QuotedDate, Q.ValidUntil, Q.Remarks, Q.QuotationTypeId, Q.ActivityLabelId, AT.Name AS QuotationType, Q.VersionNumber, Q.IsLatest, Q.RootQuotationId,
        (
            SELECT COUNT(*)
            FROM projects.Quotations Chain
@@ -509,6 +511,7 @@ ORDER BY SortOrder, Id;", _connection);
                         ValidUntil = reader.ReadNullableDateTimeValue("ValidUntil"),
                         Remarks = reader.ReadNullableStringValue("Remarks"),
                         QuotationTypeId = reader.ReadNullableIntValue("QuotationTypeId"),
+                        ActivityLabelId = reader.ReadNullableIntValue("ActivityLabelId"),
                         QuotationType = reader.ReadNullableStringValue("QuotationType"),
                         VersionNumber = reader.ReadIntValue("VersionNumber"),
                         IsLatest = reader.ReadBooleanValue("IsLatest"),
@@ -1068,6 +1071,10 @@ WHERE Id = @QuotationId;", _connection, transaction);
             {
                 throw new InvalidOperationException("Enter one part number. Alternate parts are not used on quotations.");
             }
+            catch (SqlException ex) when (ex.Number == 50018)
+            {
+                throw new InvalidOperationException("The quotation label is not a valid label for this type.");
+            }
         }
 
         private async Task<bool> ExecuteCreateDocumentAsync(CreateQuotationDocumentArgs args, SqlTransaction transaction, CancellationToken cancellationToken)
@@ -1150,6 +1157,7 @@ WHERE Id = @Id
             command.Parameters.AddNullableDateTime("ValidUntil", args.ValidUntil);
             command.Parameters.AddNVarCharMax("Remarks", NullIfBlank(args.Remarks), false);
             command.Parameters.AddNullableInt("QuotationTypeId", args.QuotationTypeId);
+            command.Parameters.AddNullableInt("ActivityLabelId", args.ActivityLabelId);
             command.Parameters.AddTable("Items", ItemTable(args.Items), "dbo.DefaultGenericTableType");
             command.Parameters.AddTable("AdditionalInfo", AdditionalInfoTable(args.Items), "dbo.LongTextListType");
             try
@@ -1160,6 +1168,10 @@ WHERE Id = @Id
             catch (SqlException ex) when (ex.Number == 51000)
             {
                 throw new InvalidOperationException("Enter one part number. Alternate parts are not used on quotations.");
+            }
+            catch (SqlException ex) when (ex.Number == 50018)
+            {
+                throw new InvalidOperationException("The quotation label is not a valid label for this type.");
             }
         }
 
@@ -1209,6 +1221,7 @@ WHERE P.IsDeleted = 0;", _connection, transaction);
             command.Parameters.AddNullableDateTime("ValidUntil", args.ValidUntil);
             command.Parameters.AddNVarCharMax("Remarks", NullIfBlank(args.Remarks), false);
             command.Parameters.AddNullableInt("QuotationTypeId", args.QuotationTypeId);
+            command.Parameters.AddNullableInt("ActivityLabelId", args.ActivityLabelId);
             command.Parameters.AddNullableInt("SourceQuotationId", args.SourceQuotationId);
             command.Parameters.AddTable("ProjectIds", ProjectIdTable(args.ProjectIds), "dbo.NumberTableType");
             command.Parameters.AddTable("Items", ItemTable(args.Items), "dbo.DefaultGenericTableType");

@@ -118,6 +118,24 @@ WHERE ActivityGroupId = @Id
                     members.Parameters.AddInt("Id", id);
                     members.Parameters.AddInt("ProjectId", projectId);
                     await members.ExecuteNonQueryAsync();
+                    var memberIds = new List<int>();
+                    using var readMembers = new SqlCommand(@"
+SELECT Id
+FROM projects.Activities
+WHERE ActivityGroupId = @Id
+  AND ProjectId = @ProjectId
+  AND IsDeleted = 0", _connection, transaction);
+                    readMembers.Parameters.AddInt("Id", id);
+                    readMembers.Parameters.AddInt("ProjectId", projectId);
+                    using (var memberReader = await readMembers.ExecuteReaderAsync())
+                    {
+                        while (await memberReader.ReadAsync())
+                        {
+                            memberIds.Add(memberReader.GetInt32(0));
+                        }
+                    }
+
+                    await ActivityIdentityGuard.EnsureAsync(_connection, transaction, projectId, memberIds);
                 }
 
                 transaction.Commit();
@@ -142,6 +160,23 @@ WHERE ActivityGroupId = @Id
             try
             {
                 transaction = _connection.BeginTransaction();
+                var memberIds = new List<int>();
+                using (var readMembers = new SqlCommand(@"
+SELECT Id
+FROM projects.Activities
+WHERE ActivityGroupId = @Id
+  AND ProjectId = @ProjectId
+  AND IsDeleted = 0", _connection, transaction))
+                {
+                    readMembers.Parameters.AddInt("Id", id);
+                    readMembers.Parameters.AddInt("ProjectId", projectId);
+                    using var memberReader = await readMembers.ExecuteReaderAsync();
+                    while (await memberReader.ReadAsync())
+                    {
+                        memberIds.Add(memberReader.GetInt32(0));
+                    }
+                }
+
                 using (var clearItems = new SqlCommand(@"
 UPDATE projects.QuotationItems
 SET ActivityGroupId = NULL
@@ -178,6 +213,7 @@ WHERE Id = @Id AND ProjectId = @ProjectId", _connection, transaction))
                     return false;
                 }
 
+                await ActivityIdentityGuard.EnsureAsync(_connection, transaction, projectId, memberIds);
                 transaction.Commit();
                 return true;
             }
@@ -236,6 +272,7 @@ WHERE Id = @Id AND ProjectId = @ProjectId", _connection, transaction))
                     }
                 }
 
+                var previousGroups = await ReadActivityGroupsAsync(projectId, ids);
                 using var command = new SqlCommand();
                 var names = new string[ids.Length];
                 for (var i = 0; i < ids.Length; i++)
@@ -261,6 +298,19 @@ WHERE ProjectId = @ProjectId
                 result.Missing = result.Updated == 0;
                 if (result.Updated > 0)
                 {
+                    try
+                    {
+                        await ActivityIdentityGuard.EnsureAsync(_connection, null, projectId, ids);
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        await RestoreActivityGroupsAsync(projectId, previousGroups);
+                        result.Error = ex.Message;
+                        result.Updated = 0;
+                        result.Missing = false;
+                        return result;
+                    }
+
                     await DeleteEmptyGroupsAsync(projectId);
                 }
 
@@ -269,6 +319,55 @@ WHERE ProjectId = @ProjectId
             finally
             {
                 _connection.Close();
+            }
+        }
+
+        private async Task<Dictionary<int, int?>> ReadActivityGroupsAsync(int projectId, int[] ids)
+        {
+            var groups = new Dictionary<int, int?>();
+            using var command = new SqlCommand();
+            var names = new string[ids.Length];
+            for (var i = 0; i < ids.Length; i++)
+            {
+                names[i] = "@G" + i;
+                command.Parameters.AddInt("G" + i, ids[i]);
+            }
+
+            command.CommandText = $@"
+SELECT Id, ActivityGroupId
+FROM projects.Activities
+WHERE ProjectId = @ProjectId
+  AND IsDeleted = 0
+  AND Id IN ({string.Join(", ", names)})";
+            command.Connection = _connection;
+            command.Parameters.AddInt("ProjectId", projectId);
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                groups[reader.ReadIntValue("Id")] = reader.ReadNullableIntValue("ActivityGroupId");
+            }
+
+            return groups;
+        }
+
+        private async Task RestoreActivityGroupsAsync(int projectId, Dictionary<int, int?> previous)
+        {
+            foreach (var pair in previous)
+            {
+                using var command = new SqlCommand(@"
+UPDATE projects.Activities
+SET ActivityGroupId = @ActivityGroupId,
+    ModifiedAt = GETDATE()
+WHERE Id = @Id
+  AND ProjectId = @ProjectId
+  AND IsDeleted = 0", _connection);
+                command.Parameters.AddInt("Id", pair.Key);
+                command.Parameters.AddInt("ProjectId", projectId);
+                command.Parameters.Add(new SqlParameter("@ActivityGroupId", SqlDbType.Int)
+                {
+                    Value = (object)pair.Value ?? DBNull.Value,
+                });
+                await command.ExecuteNonQueryAsync();
             }
         }
 
@@ -436,6 +535,26 @@ WHERE Id = @ActivityId
                 detach.Parameters.AddInt("ActivityId", activityId);
                 detach.Parameters.AddInt("ProjectId", projectId);
                 await detach.ExecuteNonQueryAsync();
+                try
+                {
+                    await ActivityIdentityGuard.EnsureAsync(_connection, null, projectId, new[] { activityId });
+                }
+                catch (InvalidOperationException)
+                {
+                    using var restore = new SqlCommand(@"
+UPDATE projects.Activities
+SET ActivityGroupId = @GroupId,
+    ModifiedAt = GETDATE()
+WHERE Id = @ActivityId
+  AND ProjectId = @ProjectId
+  AND IsDeleted = 0", _connection);
+                    restore.Parameters.AddInt("GroupId", groupId);
+                    restore.Parameters.AddInt("ActivityId", activityId);
+                    restore.Parameters.AddInt("ProjectId", projectId);
+                    await restore.ExecuteNonQueryAsync();
+                    throw;
+                }
+
                 await DeleteEmptyGroupsAsync(projectId);
             }
             finally

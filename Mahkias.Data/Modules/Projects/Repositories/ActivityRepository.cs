@@ -149,6 +149,10 @@ namespace Mahkias.Data.Modules.Projects.Repositories
                 {
                     issues.Add(Issue(row.RowNumber, "DSN No", "Field is missing."));
                 }
+                else if (row.DSNNo.Trim().Length > 100)
+                {
+                    issues.Add(Issue(row.RowNumber, "DSN No", "DSN No must be 100 characters or fewer."));
+                }
 
                 if (string.IsNullOrWhiteSpace(row.PartNo))
                 {
@@ -233,13 +237,7 @@ namespace Mahkias.Data.Modules.Projects.Repositories
 
                 try
                 {
-                    var count = await command.ExecuteScalarAsync();
-                    if (count == null || count == DBNull.Value)
-                    {
-                        return 0;
-                    }
-
-                    return Convert.ToInt32(count);
+                    return await ActivityIdentityGuard.ScalarAsync(command);
                 }
                 finally
                 {
@@ -352,18 +350,25 @@ WHERE Id = @Id
 
                 try
                 {
-                    var updated = await command.ExecuteScalarAsync();
-                    if (updated == null || updated == DBNull.Value)
-                    {
-                        return 0;
-                    }
-
-                    return Convert.ToInt32(updated);
+                    return await ActivityIdentityGuard.ScalarAsync(command);
                 }
                 finally
                 {
                     _connection.Close();
                 }
+            }
+        }
+
+        public async Task EnsureIdentitiesAsync(int projectId, int activityId)
+        {
+            _connection.Open();
+            try
+            {
+                await ActivityIdentityGuard.EnsureAsync(_connection, null, projectId, new[] { activityId });
+            }
+            finally
+            {
+                _connection.Close();
             }
         }
 
@@ -382,13 +387,7 @@ WHERE Id = @Id
 
                 try
                 {
-                    var updated = await command.ExecuteScalarAsync();
-                    if (updated == null || updated == DBNull.Value)
-                    {
-                        return 0;
-                    }
-
-                    return Convert.ToInt32(updated);
+                    return await ActivityIdentityGuard.ScalarAsync(command);
                 }
                 finally
                 {

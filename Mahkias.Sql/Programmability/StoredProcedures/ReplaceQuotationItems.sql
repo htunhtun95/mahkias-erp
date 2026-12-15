@@ -9,6 +9,7 @@ CREATE PROCEDURE [dbo].[ReplaceQuotationItems]
     @ValidUntil DATETIME = NULL,
     @Remarks NVARCHAR(MAX) = NULL,
     @QuotationTypeId INT = NULL,
+    @ActivityLabelId INT = NULL,
     -- NumericValue1 = ActivityId, NumericValue2 = ActivityGroupId, NumericValue3 = AlternativePartId, NumericValue4 = Quantity, NumericValue5 = CurrencyId, NumericValue6 = MinimumQty, NumericValue7 = ActivityTypeId
     -- BitValue1 = IsAlternativePart
     -- TextValue1 = DsnNo, TextValue2 = PartNo, TextValue3 = PartDescription, TextValue4 = Condition, TextValue5 = LeadTime (days), TextValue6 = Unit
@@ -50,6 +51,20 @@ BEGIN
             ;THROW 50017, N'Quotation type is not a valid activity type.', 1;
         END
 
+        IF @ActivityLabelId IS NOT NULL
+           AND NOT EXISTS (
+                SELECT 1
+                FROM projects.ActivityLabels AS L
+                INNER JOIN projects.QuotationProjects AS QP ON QP.ProjectId = L.ProjectId
+                WHERE QP.QuotationId = @Id
+                  AND L.Id = @ActivityLabelId
+                  AND L.IsCategory = 1
+                  AND (@QuotationTypeId IS NULL OR L.ActivityTypeId = @QuotationTypeId)
+           )
+        BEGIN
+            ;THROW 50018, N'The quotation label is not a valid label for this type.', 1;
+        END
+
         IF EXISTS (
             SELECT 1
             FROM @Items AS I
@@ -67,6 +82,7 @@ BEGIN
             ValidUntil = @ValidUntil,
             Remarks = NULLIF(LTRIM(RTRIM(@Remarks)), N''),
             QuotationTypeId = @QuotationTypeId,
+            ActivityLabelId = @ActivityLabelId,
             ModifiedAt = GETDATE()
         WHERE Id = @Id
           AND IsDeleted = 0

@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
+import { closeOnEscape } from '../../core/close-on-escape';
 
 export interface ActivityItemDetails {
   dsnNo: string;
@@ -31,6 +32,10 @@ export class ActivityItemDetailsDialog {
   tso = this.data.tso ?? '';
   csn = this.data.csn ?? '';
   cso = this.data.cso ?? '';
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   get heading(): string {
     const dsn = (this.data.dsnNo ?? '').trim();

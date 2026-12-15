@@ -138,6 +138,9 @@ export class QuotationVersionHistoryDialog implements OnInit {
   }
 
   close() {
+    if (this.loading || this.switching) {
+      return;
+    }
     this.dialogRef.close();
   }
 

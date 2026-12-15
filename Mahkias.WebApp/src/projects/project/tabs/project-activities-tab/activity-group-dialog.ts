@@ -3,6 +3,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../../../app/material-module';
 import { blockEnterSubmit } from '../../../../core/block-enter-submit';
+import { closeOnEscape } from '../../../../core/close-on-escape';
 import { requiredText } from '../../../../core/required-text';
 import { ActivityGroup, ActivityType } from '../../../../core/services/project-api.service';
 
@@ -17,6 +18,10 @@ export class ActivityGroupDialog {
   private fb = inject(FormBuilder);
   private dialogRef = inject(MatDialogRef<ActivityGroupDialog>);
   data = inject<{ group?: ActivityGroup; types?: ActivityType[] } | null>(MAT_DIALOG_DATA, { optional: true });
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   form = this.fb.group({
     name: [this.data?.group?.name ?? '', requiredText],

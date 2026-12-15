@@ -776,6 +776,7 @@ label.invalid input:focus {
 .col-description { width: auto; }
 .col-condition { width: 110px; }
 .col-type { width: 120px; }
+.col-label { width: 180px; }
 .col-unit { width: 100px; }
 .col-lead { width: 120px; }
 .col-currency { width: 110px; }
@@ -834,6 +835,19 @@ label.invalid input:focus {
 .sheet td.invalid {
   background: #fff;
   box-shadow: none;
+}
+
+.sheet td.label-cell {
+  min-width: 180px;
+}
+
+.label-error {
+  display: block;
+  margin: 2px 8px 6px;
+  color: #d93025;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 .sheet th,

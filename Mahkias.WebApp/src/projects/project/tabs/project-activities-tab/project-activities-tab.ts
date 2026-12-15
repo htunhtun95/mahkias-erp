@@ -3,7 +3,7 @@ import { Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Outpu
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { forkJoin, of, Subscription } from 'rxjs';
+import { forkJoin, of, Subscription, throwError } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 import { MaterialModule } from '../../../../app/material-module';
 import { AutoGrowDirective } from '../../../../core/auto-grow';
@@ -27,6 +27,7 @@ import { EditActivityDialog } from '../../../edit-activity-dialog/edit-activity-
 import { ImportActivityDialog } from '../../../import-activity-dialog/import-activity-dialog';
 import { LookupComboboxComponent } from '../../../lookup-combobox/lookup-combobox';
 import { PartSuggestComponent } from '../../../part-suggest/part-suggest';
+import { activitiesAfterGroupMove, identityConflictMessage, isCategoryScope, labelsAfterAssignment, labelsAfterRemoval, labelsWithDirectMembers, pendingCategoryLabel } from '../../../activity-identity';
 import { canonicalCondition, canonicalUnit } from '../../../quotation-lookups';
 import {
   activityHasLabel,
@@ -38,10 +39,10 @@ import {
   groupPartlySelected,
   activityLabelIds,
   groupLabelIds,
-  labelHasMembers,
   labelSelectionMode as selectionUsesLabels,
   labelToolbarActions,
   labelsForType,
+  labelsOfType,
   LabelRemovalPlan,
   planLabelRemoval as buildLabelRemoval,
   planOpenLabelRemoval as buildOpenLabelRemoval,
@@ -471,8 +472,11 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
     }
     for (const label of this.labels) {
       mix(label.id);
+      mix(label.typeId);
+      mix(isCategoryScope(label) ? 1 : 0);
       mix(label.activityIds.length);
       mix(label.activityGroupIds.length);
+      fold(label.name);
     }
     return hash;
   }
@@ -639,8 +643,25 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       this.batchError = 'DSN no, part number, and a whole-number quantity are required on the highlighted rows.';
       return;
     }
+    if (changed.some((item) => item.draft.dsnNo.trim().length > 100)) {
+      this.batchError = 'DSN no must be 100 characters or fewer.';
+      return;
+    }
     if (changed.length === 0) {
       this.batchSubmitted = false;
+      return;
+    }
+
+    const projected = (this.project.activities ?? []).map((activity) => {
+      const change = changed.find((item) => item.activity.id === activity.id);
+      if (!change) {
+        return activity;
+      }
+      return { ...activity, dsnNo: change.draft.dsnNo.trim(), partNo: change.draft.partNo };
+    });
+    const identityError = identityConflictMessage(projected, this.labels);
+    if (identityError) {
+      this.batchError = identityError;
       return;
     }
 
@@ -734,12 +755,28 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
   private saveItemLabel(activity: Activity, label: string) {
     const name = label.trim();
     if (!name) {
+      const message = this.labelRemovalConflict([activity.id], [], null);
+      if (message) {
+        return throwError(() => ({ error: { message } }));
+      }
       return this.api.removeActivityLabels(this.project.id, activity.id);
     }
     if (!activity.typeId) {
       return of(null);
     }
-    return this.api.createActivityLabel(this.project.id, name, activity.typeId).pipe(
+    const existing = this.labels.find((item) => item.typeId === activity.typeId && item.name.trim().toLowerCase() === name.toLowerCase());
+    const pendingId = -1;
+    const labels = existing
+      ? this.labels
+      : [...this.labels, pendingCategoryLabel(this.project.id, name, activity.typeId, pendingId)];
+    const message = identityConflictMessage(
+      this.project.activities ?? [],
+      labelsAfterAssignment(labels, [activity.id], [], [existing?.id ?? pendingId]),
+    );
+    if (message) {
+      return throwError(() => ({ error: { message } }));
+    }
+    return this.api.createActivityLabel(this.project.id, name, activity.typeId, existing ? isCategoryScope(existing) : true).pipe(
       switchMap((created) => this.api.setActivityLabels(this.project.id, [activity.id], [created.id])),
     );
   }
@@ -780,7 +817,7 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       maxHeight: '100vh',
       panelClass: ['add-project-dialog-panel', 'quotation-dialog-panel', 'po-new-panel', 'app-dialog-pane'],
       backdropClass: 'add-project-dialog-backdrop',
-      data: { projectId, types: this.types },
+      data: { projectId, types: this.types, activities: this.project.activities ?? [], labels: this.labels },
     });
 
     ref.afterClosed().subscribe((saved) => {
@@ -803,6 +840,8 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       data: {
         activity,
         types: this.types,
+        activities: this.project.activities ?? [],
+        labels: this.labels,
       },
     });
 
@@ -884,9 +923,13 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       'Ungroup Activities',
       'Ungroup these activities? They will return to the activity list, and this group will be deleted.',
       () => {
+        const ids = this.members(group.id).map((activity) => activity.id);
+        if (this.rejectIdentity(activitiesAfterGroupMove(this.project.activities ?? [], ids, null))) {
+          return;
+        }
         this.api.deleteActivityGroup(this.project.id, group.id).subscribe({
           next: () => this.reload.emit(),
-          error: () => this.failed.emit('The group could not be ungrouped.'),
+          error: (error: HttpErrorResponse) => this.failed.emit(this.readError(error, 'The group could not be ungrouped.')),
         });
       },
     );
@@ -1074,6 +1117,9 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       }
       const ids = [...this.selectedIds];
       const apply = (groupId: number) => {
+        if (this.rejectIdentity(activitiesAfterGroupMove(this.project.activities ?? [], ids, groupId))) {
+          return;
+        }
         this.api.assignActivities(this.project.id, ids, groupId).subscribe({
           next: () => {
             this.selectedIds.clear();
@@ -1146,6 +1192,9 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
         return;
       }
       const apply = (groupId: number) => {
+        if (this.rejectIdentity(activitiesAfterGroupMove(this.project.activities ?? [], [activity.id], groupId))) {
+          return;
+        }
         this.api.assignActivityGroup(this.project.id, activity.id, groupId).subscribe({
           next: () => this.reload.emit(),
           error: (error: HttpErrorResponse) => this.failed.emit(error.error?.message || 'The activity could not be added to the group.'),
@@ -1163,9 +1212,12 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
   }
 
   removeFromGroup(activity: Activity) {
+    if (this.rejectIdentity(activitiesAfterGroupMove(this.project.activities ?? [], [activity.id], null))) {
+      return;
+    }
     this.api.assignActivityGroup(this.project.id, activity.id, null).subscribe({
       next: () => this.reload.emit(),
-      error: () => this.failed.emit('The activity could not be removed from the group.'),
+      error: (error: HttpErrorResponse) => this.failed.emit(this.readError(error, 'The activity could not be removed from the group.')),
     });
   }
 
@@ -1399,13 +1451,22 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
   }
 
   private applyLabelRemoval(label: ActivityLabel | null, plan: LabelRemovalPlan) {
+    let nextLabels = labelsAfterRemoval(this.labels, plan.activityIds, plan.groupIds, label?.id ?? null);
+    if (label && plan.keepers.length) {
+      nextLabels = labelsWithDirectMembers(nextLabels, label.id, plan.keepers.map((activity) => activity.id));
+    }
+    const message = identityConflictMessage(this.project.activities ?? [], nextLabels);
+    if (message) {
+      this.report(message);
+      return;
+    }
     const remove = () => {
       this.api.removeLabelMembers(this.project.id, plan.activityIds, plan.groupIds, label?.id ?? null).subscribe({
         next: () => {
           this.clearSelection();
           this.loadLabels();
         },
-        error: () => this.failed.emit('The selection could not be removed from the label.'),
+        error: (error: HttpErrorResponse) => this.report(this.readError(error, 'The selection could not be removed from the label.')),
       });
     };
     this.keepLabelOn(label, plan.keepers, remove);
@@ -1433,7 +1494,7 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       }
       this.api.setActivityLabels(this.project.id, batch.ids, batch.labelIds).subscribe({
         next: () => next(),
-        error: () => this.failed.emit('The selection could not be removed from the label.'),
+        error: (error: HttpErrorResponse) => this.report(this.readError(error, 'The selection could not be removed from the label.')),
       });
     };
     next();
@@ -1458,9 +1519,15 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       'Remove from Label',
       `Remove ${group.name} from ${names}? The group stays under its activity type.`,
       () => {
-        this.api.removeLabelMembers(this.project.id, [], [group.id], labels.length === 1 ? labelId : null).subscribe({
+        const removalLabelId = labels.length === 1 ? labelId : null;
+        const message = this.labelRemovalConflict([], [group.id], removalLabelId);
+        if (message) {
+          this.report(message);
+          return;
+        }
+        this.api.removeLabelMembers(this.project.id, [], [group.id], removalLabelId).subscribe({
           next: () => this.loadLabels(),
-          error: () => this.failed.emit('The group could not be removed from the label.'),
+          error: (error: HttpErrorResponse) => this.report(this.readError(error, 'The group could not be removed from the label.')),
         });
       },
       'Remove from Label',
@@ -1480,7 +1547,7 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       maxHeight: '90vh',
       panelClass: ['add-project-dialog-panel', 'app-dialog-pane'],
       backdropClass: 'add-project-dialog-backdrop',
-      data: { labels: this.labelsFor(typeId), activityIds, groupIds },
+      data: { labels: labelsOfType(this.labels, typeId), activityIds, groupIds },
     });
     ref.afterClosed().subscribe((result: { labelIds: number[]; name: string } | false) => {
       if (!result) {
@@ -1494,7 +1561,35 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
         apply(result.labelIds);
         return;
       }
-      this.api.createActivityLabel(this.project.id, name, typeId).subscribe({
+      const existing = this.labels.find((item) => item.typeId === typeId && item.name.trim().toLowerCase() === name.toLowerCase());
+      if (existing) {
+        const labelIds = result.labelIds.includes(existing.id) ? result.labelIds : [...result.labelIds, existing.id];
+        const message = identityConflictMessage(
+          this.project.activities ?? [],
+          labelsAfterAssignment(this.labels, activityIds, groupIds, labelIds),
+        );
+        if (message) {
+          this.failed.emit(message);
+          return;
+        }
+        apply(labelIds);
+        return;
+      }
+      const pendingId = -1;
+      const message = identityConflictMessage(
+        this.project.activities ?? [],
+        labelsAfterAssignment(
+          [...this.labels, pendingCategoryLabel(this.project.id, name, typeId, pendingId, false)],
+          activityIds,
+          groupIds,
+          [...result.labelIds, pendingId],
+        ),
+      );
+      if (message) {
+        this.failed.emit(message);
+        return;
+      }
+      this.api.createActivityLabel(this.project.id, name, typeId, false).subscribe({
         next: (label) => apply([...result.labelIds, label.id]),
         error: (error: HttpErrorResponse) => this.failed.emit(error.error?.message || 'The label could not be created.'),
       });
@@ -1502,6 +1597,14 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
   }
 
   private saveLabelMembers(activityIds: number[], groupIds: number[], labelIds: number[]) {
+    const identityError = identityConflictMessage(
+      this.project.activities ?? [],
+      labelsAfterAssignment(this.labels, activityIds, groupIds, labelIds),
+    );
+    if (identityError) {
+      this.report(identityError);
+      return;
+    }
     const finish = () => {
       this.clearSelection();
       this.loadLabels();
@@ -1513,7 +1616,7 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
       }
       this.api.setGroupLabels(this.project.id, groupIds, labelIds).subscribe({
         next: finish,
-        error: (error: HttpErrorResponse) => this.failed.emit(error.error?.message || 'The labels could not be saved.'),
+        error: (error: HttpErrorResponse) => this.report(this.readError(error, 'The labels could not be saved.')),
       });
     };
     if (!activityIds.length) {
@@ -1522,7 +1625,7 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
     }
     this.api.setActivityLabels(this.project.id, activityIds, labelIds).subscribe({
       next: saveGroups,
-      error: (error: HttpErrorResponse) => this.failed.emit(error.error?.message || 'The labels could not be saved.'),
+      error: (error: HttpErrorResponse) => this.report(this.readError(error, 'The labels could not be saved.')),
     });
   }
 
@@ -1553,12 +1656,19 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
     });
   }
 
+  refreshLabels() {
+    if (!this.project?.id) {
+      return;
+    }
+    this.loadLabels();
+  }
+
   private loadLabels() {
     this.api.activityLabels(this.project.id).subscribe({
       next: (labels) => {
-        this.labels = (labels ?? []).filter((label) => labelHasMembers(label));
+        this.labels = labels ?? [];
         for (const [typeId, labelId] of [...this.labelSelection]) {
-          if (labelId != null && !this.labels.some((label) => label.id === labelId && label.typeId === typeId)) {
+          if (labelId != null && !labelsForType(this.labels, typeId).some((label) => label.id === labelId)) {
             this.labelSelection.delete(typeId);
           }
         }
@@ -1780,12 +1890,18 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
   }
 
   private clearLabels(activity: Activity, labels: ActivityLabel[]) {
+    const labelId = labels.length === 1 ? labels[0].id : null;
+    const message = this.labelRemovalConflict([activity.id], [], labelId);
+    if (message) {
+      this.report(message);
+      return;
+    }
     const request = labels.length === 1
       ? this.api.removeActivityLabel(this.project.id, activity.id, labels[0].id)
       : this.api.removeActivityLabels(this.project.id, activity.id);
     request.subscribe({
       next: () => this.loadLabels(),
-      error: () => this.failed.emit('The activity could not be removed from the label.'),
+      error: (error: HttpErrorResponse) => this.report(this.readError(error, 'The activity could not be removed from the label.')),
     });
   }
 
@@ -1809,14 +1925,43 @@ export class ProjectActivitiesTabComponent implements OnChanges, OnDestroy {
     });
   }
 
+  private rejectIdentity(activities: Activity[]): boolean {
+    const message = identityConflictMessage(activities, this.labels);
+    if (!message) {
+      return false;
+    }
+    this.report(message);
+    return true;
+  }
+
+  private labelRemovalConflict(activityIds: number[], groupIds: number[], labelId: number | null): string | null {
+    return identityConflictMessage(
+      this.project.activities ?? [],
+      labelsAfterRemoval(this.labels, activityIds, groupIds, labelId),
+    );
+  }
+
+  private report(message: string) {
+    this.failed.emit(message);
+    this.snackBar.open(message, 'Dismiss', { duration: 8000 });
+  }
+
+  private readError(error: HttpErrorResponse, fallback: string): string {
+    const message = typeof error.error === 'string' ? error.error : error.error?.message;
+    return message || fallback;
+  }
+
   private unassignActivities(ids: number[]) {
+    if (this.rejectIdentity(activitiesAfterGroupMove(this.project.activities ?? [], ids, null))) {
+      return;
+    }
     this.api.assignActivities(this.project.id, ids, null).subscribe({
       next: () => {
         ids.forEach((id) => this.selectedIds.delete(id));
         this.syncSelectionError();
         this.reload.emit();
       },
-      error: () => this.failed.emit('The activities could not be removed from their groups.'),
+      error: (error: HttpErrorResponse) => this.failed.emit(this.readError(error, 'The activities could not be removed from their groups.')),
     });
   }
 

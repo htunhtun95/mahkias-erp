@@ -116,8 +116,8 @@
       <span>Search</span>
       <input [attr.disabled]="isSaving ? '' : null" [(ngModel)]="rowFilter" name="rowFilter" placeholder="Filter by DSN No or Part No" autocomplete="off" />
     </label>
-    <label class="row-search type-filter" [class.invalid]="awaitingQuotationType && submitted">
-      <span>Quotation type@if (linkedProjectId && distinctProjectTypeIds().length) {<span class="req" aria-hidden="true">*</span>}</span>
+    <label class="row-search type-filter" [class.invalid]="quotationTypeErrorVisible">
+      <span>Quotation type<span class="req" aria-hidden="true">*</span></span>
       <select [disabled]="locked" [ngModel]="quotationTypeId" (ngModelChange)="onQuotationType($event)" name="quotationTypeId">
         <option [ngValue]="null" disabled>Select Type</option>
         @for (type of quotationTypeChoices; track type.id) {
@@ -125,19 +125,16 @@
         }
       </select>
     </label>
-    @if (linkedProjectId && quoteLabels.length) {
-      <div class="label-switch" role="tablist" aria-label="Activity labels">
-        <button class="segment-btn" type="button" role="tab" [class.active]="labelId == null" [attr.aria-selected]="labelId == null" [disabled]="locked" (click)="selectLabel(null)">
-          All
-          <span class="segment-count">{{ labelCount(null) }}</span>
-        </button>
-        @for (label of quoteLabels; track label.id) {
-          <button class="segment-btn" type="button" role="tab" [class.active]="labelId === label.id" [attr.aria-selected]="labelId === label.id" [disabled]="locked" (click)="selectLabel(label.id)">
-            {{ label.name }}
-            <span class="segment-count">{{ labelCount(label) }}</span>
-          </button>
-        }
-      </div>
+    @if (linkedProjectId && scopeLabels.length) {
+      <label class="row-search type-filter">
+        <span>Label</span>
+        <select [disabled]="locked" [ngModel]="scopeLabelId" (ngModelChange)="onScopeLabel($event)" name="scopeLabelId">
+          <option [ngValue]="null">General</option>
+          @for (label of scopeLabels; track label.id) {
+            <option [ngValue]="label.id">{{ label.name }}</option>
+          }
+        </select>
+      </label>
     }
     @if (canAddItems) {
       <button class="add-line" type="button" [disabled]="locked" (click)="addItems()">Add Item</button>
@@ -172,68 +169,89 @@
           </tr>
         </thead>
         <tbody>
-          @for (row of visibleRows; track row.key) {
+          @for (row of paintedRows; track row.key) {
             <tr>
-              <td class="cell dsn" [class.invalid]="invalid(row, 'dsn') && interacted(row, 'dsn')">
-                <input [attr.disabled]="locked ? '' : null" [ngModel]="row.dsnNo" (ngModelChange)="setDsn(row, $event); touch(row, 'dsn')" (blur)="touch(row, 'dsn')" [name]="'dsn' + row.key" autocomplete="off" aria-label="DSN No" />
+              <td class="cell dsn" [class.invalid]="row.dsnInvalid && interacted(row, 'dsn')">
+                <input [attr.disabled]="locked ? '' : null" [ngModel]="row.dsnNo" (ngModelChange)="setDsn(row, $event); touch(row, 'dsn')" (blur)="touch(row, 'dsn')" [name]="'dsn' + row.key" maxlength="100" autocomplete="off" aria-label="DSN No" />
               </td>
-              <td class="cell part" [class.invalid]="invalid(row, 'part') && interacted(row, 'part')" [attr.title]="partCombined(row) ? 'Enter one part number. Alternate parts are not used on quotations.' : null">
-                <app-activity-suggest [value]="row.partNo" [activities]="suggestActivities" [includeParts]="true" ariaLabel="Part No" [disabled]="locked" (valueChange)="setPart(row, $event); touch(row, 'part')" (blurred)="touch(row, 'part')" (picked)="choosePartSuggestion(row, $event)" />
+              <td class="cell part" [class.invalid]="row.partInvalid && interacted(row, 'part')" [attr.title]="row.combinedPart ? 'Enter one part number. Alternate parts are not used on quotations.' : null">
+                @if (partEditorKey === row.key) {
+                  <app-activity-suggest [value]="row.partNo" [activities]="suggestActivities" [includeParts]="true" [takeFocus]="true" ariaLabel="Part No" [disabled]="locked" (valueChange)="setPart(row, $event); touch(row, 'part')" (blurred)="touch(row, 'part'); releasePartEditor()" (picked)="choosePartSuggestion(row, $event)" />
+                } @else {
+                  <input [attr.disabled]="locked ? '' : null" [ngModel]="row.partNo" (ngModelChange)="setPart(row, $event); touch(row, 'part')" (focus)="openPartEditor(row)" (blur)="touch(row, 'part')" [name]="'part' + row.key" maxlength="100" autocomplete="off" aria-label="Part No" />
+                }
               </td>
               <td class="cell description">
                 <textarea
-                  cdkTextareaAutosize
-                  cdkAutosizeMinRows="1"
+                  class="line-description"
                   rows="1"
                   [disabled]="locked"
-                  [(ngModel)]="row.description"
+                  [ngModel]="row.description"
+                  (ngModelChange)="onDescription(row, $event)"
+                  (input)="fitDescription($any($event.target))"
                   [name]="'desc' + row.key"
                 ></textarea>
               </td>
-              <td class="cell lead" [class.invalid]="leadBroken(row) && interacted(row, 'lead')"><input leadTimeDays [attr.disabled]="locked ? '' : null" [(ngModel)]="row.leadTime" (ngModelChange)="touch(row, 'lead')" (blur)="touch(row, 'lead')" [name]="'lead' + row.key" inputmode="numeric" aria-label="Lead Time (days)" /></td>
-              <td class="cell qty" [class.invalid]="invalid(row, 'qty') && interacted(row, 'qty')">
+              <td class="cell lead" [class.invalid]="row.leadInvalid && interacted(row, 'lead')"><input leadTimeDays [attr.disabled]="locked ? '' : null" [(ngModel)]="row.leadTime" (ngModelChange)="onLead(row); touch(row, 'lead')" (blur)="touch(row, 'lead')" [name]="'lead' + row.key" inputmode="numeric" aria-label="Lead Time (days)" /></td>
+              <td class="cell qty" [class.invalid]="row.qtyInvalid && interacted(row, 'qty')">
                 <div class="qty-edit qty-unit">
                   <input wholeQuantity [attr.disabled]="locked ? '' : null" [(ngModel)]="row.quantity" (ngModelChange)="onQuantity(row); touch(row, 'qty')" (blur)="onQuantityBlur(row); touch(row, 'qty')" [name]="'qty' + row.key" inputmode="numeric" autocomplete="off" aria-label="Quantity" />
-                  <app-lookup-combobox
-                    ariaLabel="Unit"
-                    [value]="row.unitCode"
-                    [options]="unitNames"
-                    [disabled]="locked"
-                    (valueChange)="row.unitCode = $event"
-                    (committed)="normalizeUnit(row)"
-                  />
-                  @if (moqNote(row); as note) {
-                    <span class="moq-note" [class.short]="note.short">{{ note.text }}</span>
+                  @if (lookupEditorKey === row.key + ':unit') {
+                    <app-lookup-combobox
+                      ariaLabel="Unit"
+                      [value]="row.unitCode"
+                      [options]="unitNames"
+                      [disabled]="locked"
+                      [takeFocus]="true"
+                      (valueChange)="row.unitCode = $event"
+                      (committed)="normalizeUnit(row); releaseLookup()"
+                    />
+                  } @else {
+                    <div class="line-lookup">
+                      <input [attr.disabled]="locked ? '' : null" [ngModel]="row.unitCode" (ngModelChange)="row.unitCode = $event" (focus)="openLookup(row, 'unit')" (blur)="normalizeUnit(row)" [name]="'uom' + row.key" autocomplete="off" aria-label="Unit" />
+                      <button class="line-chevron" type="button" tabindex="-1" [disabled]="locked" aria-label="Show Unit options" (mousedown)="openLookupChevron($event, row, 'unit')"></button>
+                    </div>
+                  }
+                  @if (row.moqText) {
+                    <span class="moq-note" [class.short]="row.moqShort">{{ row.moqText }}</span>
                   }
                 </div>
               </td>
               <td>
-                <app-lookup-combobox
-                  ariaLabel="Condition"
-                  [value]="row.condition"
-                  [options]="conditionNames"
-                  [disabled]="locked"
-                  (valueChange)="row.condition = $event"
-                  (committed)="normalizeCondition(row)"
-                />
+                @if (lookupEditorKey === row.key + ':condition') {
+                  <app-lookup-combobox
+                    ariaLabel="Condition"
+                    [value]="row.condition"
+                    [options]="conditionNames"
+                    [disabled]="locked"
+                    [takeFocus]="true"
+                    (valueChange)="row.condition = $event"
+                    (committed)="normalizeCondition(row); releaseLookup()"
+                  />
+                } @else {
+                  <div class="line-lookup">
+                    <input [attr.disabled]="locked ? '' : null" [ngModel]="row.condition" (ngModelChange)="row.condition = $event" (focus)="openLookup(row, 'condition')" (blur)="normalizeCondition(row)" [name]="'condition' + row.key" autocomplete="off" aria-label="Condition" />
+                    <button class="line-chevron" type="button" tabindex="-1" [disabled]="locked" aria-label="Show Condition options" (mousedown)="openLookupChevron($event, row, 'condition')"></button>
+                  </div>
+                }
               </td>
               <td>
-                <select [disabled]="locked" [(ngModel)]="row.activityTypeId" [name]="'activityType' + row.key" aria-label="Activity type">
+                <select [disabled]="locked" [ngModel]="row.activityTypeId" (ngModelChange)="onActivityType(row, $event)" [name]="'activityType' + row.key" aria-label="Activity type">
                   <option [ngValue]="null"></option>
                   @for (type of activityTypes; track type.id) {
                     <option [ngValue]="type.id">{{ type.name }}</option>
                   }
                 </select>
               </td>
-              <td class="cell price" [class.invalid]="invalid(row, 'price') && interacted(row, 'unit')">
+              <td class="cell price" [class.invalid]="row.priceInvalid && interacted(row, 'unit')">
                 <span class="price-field">
-                  <span class="price-mark">{{ currencyMark(row.currencyId) }}</span>
-                  <input [attr.disabled]="locked ? '' : null" [(ngModel)]="row.unitPrice" (ngModelChange)="onUnit(row); touch(row, 'unit')" (blur)="touch(row, 'unit')" [name]="'unit' + row.key" />
+                  <span class="price-mark">{{ row.currencyMark }}</span>
+                  <input [attr.disabled]="locked ? '' : null" [(ngModel)]="row.unitPrice" (ngModelChange)="onUnit(row); touch(row, 'unit')" (blur)="touch(row, 'unit')" [name]="'unitPrice' + row.key" inputmode="decimal" autocomplete="off" aria-label="Unit Price" />
                 </span>
               </td>
-              <td class="cell price" [class.invalid]="invalid(row, 'price') && interacted(row, 'total')">
+              <td class="cell price" [class.invalid]="row.priceInvalid && interacted(row, 'total')">
                 <span class="price-field">
-                  <span class="price-mark">{{ currencyMark(row.currencyId) }}</span>
+                  <span class="price-mark">{{ row.currencyMark }}</span>
                   <input [attr.disabled]="locked ? '' : null" [(ngModel)]="row.totalPrice" (ngModelChange)="onTotal(row); touch(row, 'total')" (blur)="touch(row, 'total')" [name]="'total' + row.key" />
                 </span>
               </td>

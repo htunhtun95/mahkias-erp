@@ -14,6 +14,7 @@ namespace Mahkias.Core.Modules.Projects
         Task<int> BulkInsertAsync(int projectId, IEnumerable<CreateActivityArgs> activities, bool linkParts = false);
         Task<int> UpdateAsync(int id, CreateActivityArgs args);
         Task<int> UpdateBatchAsync(IReadOnlyList<ActivityBatchUpdate> activities);
+        Task EnsureIdentitiesAsync(int projectId, int activityId);
         Task<int> DeleteAsync(int id);
     }
 }

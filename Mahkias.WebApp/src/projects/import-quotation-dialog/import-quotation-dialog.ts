@@ -10,8 +10,9 @@ import { blockEnterSubmit } from '../../core/block-enter-submit';
 import { closeOnEscape } from '../../core/close-on-escape';
 import { SheetCellFocusDirective } from '../sheet-cell-focus';
 import { whileBusy } from '../../core/while-busy';
-import { Activity, ActivityImportIssue, ActivityType, Currency, ProjectApiService, QuotationItemInput, Supplier } from '../../core/services/project-api.service';
-import { directActivityId } from '../quotation-map';
+import { Activity, ActivityImportIssue, ActivityLabel, ActivityType, Currency, ProjectApiService, QuotationItemInput, Supplier } from '../../core/services/project-api.service';
+import { matchQuotationScope, projectActivityTypeIds, quotationTypesForProject, scopeLabelsForType } from '../quotation-map';
+import { projectQuotationPartLink, standaloneQuotationPartLink } from '../quotation-part-link';
 import { splitAlternativePartNumbers } from '../part-numbers';
 import { duplicateSupplierReferenceMessage, hasDuplicateSupplierReference } from '../../suppliers/supplier-reference';
 import { leadTimeDays, leadTimeInvalid, leadTimeText, LeadTimeDaysDirective } from '../lead-time';
@@ -54,6 +55,8 @@ interface ImportLine {
   unitExplicit: boolean;
   totalExplicit: boolean;
   activityId: number | null;
+  label: string;
+  labelError: string;
   priceWarning: boolean;
 }
 
@@ -75,6 +78,7 @@ interface QuoteMapping {
   remarksColumn: string;
   arcColumn: string;
   locationColumn: string;
+  labelColumn: string;
   tagsColumn: string;
   additionalInfoColumn: string;
   quotedDateColumn: string;
@@ -85,6 +89,7 @@ interface QuoteMapping {
   currencyColumn: string;
   defaultDsnNo: string;
   defaultPartNo: string;
+  defaultLabel: string;
   defaultDescription: string;
   defaultCondition: string;
   defaultActivityType: string;
@@ -151,7 +156,10 @@ export class ImportQuotationDialogComponent {
   quotedDate = '';
   validUntil = '';
   remarks = '';
-  quotationTypeId: number | null = null;
+  private readonly linkedTypeIds = projectActivityTypeIds(this.data.activities ?? []);
+  quotationTypeId: number | null = this.startingQuotationType();
+  scopeLabelId: number | null = null;
+  private labels: ActivityLabel[] = [];
   charges: QuotationChargeRow[] = [];
   error = '';
   private checkToken = 0;
@@ -168,6 +176,7 @@ export class ImportQuotationDialogComponent {
     { key: 'unitColumn', def: 'defaultUnit', label: 'Unit', required: false },
     { key: 'conditionColumn', def: 'defaultCondition', label: 'Condition', required: false },
     { key: 'activityTypeColumn', def: 'defaultActivityType', label: 'Activity type', required: false },
+    { key: 'labelColumn', def: 'defaultLabel', label: 'Label', required: false },
     { key: 'unitPriceColumn', def: 'defaultUnitPrice', label: 'Unit Price', required: false },
     { key: 'totalPriceColumn', def: 'defaultTotalPrice', label: 'Total Price', required: false },
     { key: 'serialNoColumn', def: '', label: 'SerialNo', required: false },
@@ -206,6 +215,15 @@ export class ImportQuotationDialogComponent {
         this.activityTypes = types ?? [];
       },
     });
+    if ((this.data.projectId ?? 0) > 0) {
+      this.api.activityLabels(this.data.projectId!).subscribe({
+        next: (labels) => {
+          this.labels = labels ?? [];
+          this.keepScopeLabel();
+          this.relinkLines();
+        },
+      });
+    }
     this.api.currencies().subscribe({
       next: (currencies) => {
         this.currencies = currencies;
@@ -224,7 +242,30 @@ export class ImportQuotationDialogComponent {
     return this.data.activities ?? [];
   }
 
+  get scopeLabels(): ActivityLabel[] {
+    return scopeLabelsForType(this.labels, this.quotationTypeId);
+  }
+
+  get quotationTypeChoices(): ActivityType[] {
+    return quotationTypesForProject(this.activityTypes, this.linkedTypeIds, this.hasProject);
+  }
+
+  onQuotationType(typeId: number | null) {
+    this.quotationTypeId = typeId;
+    this.keepScopeLabel();
+    this.relinkLines();
+  }
+
+  onScopeLabel(id: number | null) {
+    this.scopeLabelId = id;
+    this.relinkLines();
+  }
+
   onDsn(line: ImportLine) {
+    this.linkLine(line);
+  }
+
+  onLabel(line: ImportLine) {
     this.linkLine(line);
   }
 
@@ -315,13 +356,16 @@ export class ImportQuotationDialogComponent {
     if (!this.lines.some((line) => this.isPriced(line))) {
       return false;
     }
-    if (this.lines.some((line) => this.isPriced(line) && (this.lineInvalid(line, 'dsn') || this.lineInvalid(line, 'part') || this.lineInvalid(line, 'qty') || this.lineInvalid(line, 'moq') || this.lineInvalid(line, 'price') || this.lineInvalid(line, 'lead')))) {
+    if (this.lines.some((line) => this.isPriced(line) && (this.lineInvalid(line, 'dsn') || this.lineInvalid(line, 'part') || this.lineInvalid(line, 'qty') || this.lineInvalid(line, 'moq') || this.lineInvalid(line, 'price') || this.lineInvalid(line, 'lead') || this.lineInvalid(line, 'label')))) {
       return false;
     }
     return !readQuotationCharges(this.charges).error;
   }
 
-  lineInvalid(line: ImportLine, field: 'dsn' | 'part' | 'price' | 'qty' | 'moq' | 'lead'): boolean {
+  lineInvalid(line: ImportLine, field: 'dsn' | 'part' | 'price' | 'qty' | 'moq' | 'lead' | 'label'): boolean {
+    if (field === 'label') {
+      return this.isPriced(line) && !!line.labelError;
+    }
     if (field === 'lead') {
       return leadTimeInvalid(line.leadTime);
     }
@@ -329,10 +373,12 @@ export class ImportQuotationDialogComponent {
       return false;
     }
     if (field === 'dsn') {
-      return (this.data.projectId ?? 0) > 0 && !line.dsnNo.trim();
+      const dsn = line.dsnNo.trim();
+      return dsn.length > 100 || ((this.data.projectId ?? 0) > 0 && !dsn);
     }
     if (field === 'part') {
-      return !line.partNo.trim() || splitAlternativePartNumbers(line.partNo).length > 1;
+      const part = line.partNo.trim();
+      return !part || part.length > 100 || splitAlternativePartNumbers(part).length > 1;
     }
     if (field === 'qty') {
       return !this.validQuantity(line.quantity);
@@ -586,6 +632,7 @@ export class ImportQuotationDialogComponent {
           remarksColumn: mapping.suggested.remarks ?? '',
           arcColumn: mapping.suggested.arc ?? '',
           locationColumn: mapping.suggested.location ?? '',
+          labelColumn: mapping.suggested.label ?? '',
           tagsColumn: mapping.suggested.tags ?? '',
           additionalInfoColumn: mapping.suggested.additionalInfo ?? '',
           unitPriceColumn: mapping.suggested.unitPrice ?? '',
@@ -711,7 +758,7 @@ export class ImportQuotationDialogComponent {
         if (token !== this.checkToken) {
           return;
         }
-        this.dialogRef.disableClose = this.isImporting;
+        this.dialogRef.disableClose = true;
         if (!result.valid) {
           this.checkState = 'failed';
           this.importErrors = result.errors ?? [];
@@ -732,7 +779,7 @@ export class ImportQuotationDialogComponent {
         if (token !== this.checkToken) {
           return;
         }
-        this.dialogRef.disableClose = this.isImporting;
+        this.dialogRef.disableClose = true;
         this.checkState = 'failed';
         this.importErrors = error.error?.errors ?? [];
         this.error = error.error?.message || 'The spreadsheet could not be checked.';
@@ -756,6 +803,19 @@ export class ImportQuotationDialogComponent {
     }
     if (this.lines.some((line) => this.isPriced(line) && splitAlternativePartNumbers(line.partNo).length > 1)) {
       this.error = 'Enter one part number. Alternate parts are not used on quotations.';
+      return;
+    }
+    if (this.lines.some((line) => this.isPriced(line) && line.dsnNo.trim().length > 100)) {
+      this.error = 'DSN number must be 100 characters or fewer.';
+      return;
+    }
+    if (this.lines.some((line) => this.isPriced(line) && line.partNo.trim().length > 100)) {
+      this.error = 'Part number must be 100 characters or fewer.';
+      return;
+    }
+    const labelError = this.lines.find((line) => this.isPriced(line) && line.labelError)?.labelError;
+    if (labelError) {
+      this.error = labelError;
       return;
     }
     if (this.lines.some((line) => this.isPriced(line) && (this.lineInvalid(line, 'dsn') || this.lineInvalid(line, 'part') || this.lineInvalid(line, 'qty') || this.lineInvalid(line, 'moq') || this.lineInvalid(line, 'price')))) {
@@ -789,6 +849,7 @@ export class ImportQuotationDialogComponent {
             validUntil: this.validUntil || null,
             remarks: this.remarks.trim(),
             quotationTypeId: this.quotationTypeId,
+            activityLabelId: this.scopeLabelId,
             items,
             charges: charges.charges,
           };
@@ -811,7 +872,7 @@ export class ImportQuotationDialogComponent {
           this.dialogRef.close(true);
         },
         error: (error: HttpErrorResponse) => {
-          this.dialogRef.disableClose = false;
+          this.dialogRef.disableClose = true;
           if (this.creatingSupplier) {
             this.referenceError = error.error?.message || 'The supplier could not be created.';
             this.error = this.referenceError;
@@ -833,9 +894,10 @@ export class ImportQuotationDialogComponent {
   }
 
   cancel() {
-    if (!this.busy) {
-      this.dialogRef.close(false);
+    if (this.busy || this.reading) {
+      return;
     }
+    this.dialogRef.close(false);
   }
 
   private get datesInvalid(): boolean {
@@ -903,9 +965,7 @@ export class ImportQuotationDialogComponent {
     this.previewQuery = '';
     this.isVerifyStep = false;
     this.lineSubmitted = false;
-    if (!this.isImporting) {
-      this.dialogRef.disableClose = false;
-    }
+    this.dialogRef.disableClose = true;
   }
 
   get filteredLines(): ImportLine[] {
@@ -952,6 +1012,7 @@ export class ImportQuotationDialogComponent {
     unitExplicit?: boolean;
     totalExplicit?: boolean;
     activityId?: number | null;
+    label?: string | null;
     currencyId?: number | null;
     currencyExplicit?: boolean;
   }, fallbackRow: number): ImportLine {
@@ -983,19 +1044,45 @@ export class ImportQuotationDialogComponent {
       totalPrice: totalText,
       unitExplicit: source.unitExplicit ?? !!unitText,
       totalExplicit: source.totalExplicit ?? !!totalText,
-      activityId: source.activityId ?? directActivityId(source.dsnNo ?? '', source.partNo ?? '', this.activities),
+      activityId: null,
+      label: source.label ?? '',
+      labelError: '',
       priceWarning: !!source.priceWarning,
       currencyId: source.currencyId ?? this.currencyId,
       currencyExplicit: !!source.currencyExplicit,
     };
-    if (line.activityTypeId == null) {
-      line.activityTypeId = this.activities.find((activity) => activity.id === line.activityId)?.typeId ?? null;
-    }
+    this.applyScope(line);
     return line;
   }
 
-  private linkLine(line: ImportLine) {
-    line.activityId = directActivityId(line.dsnNo, line.partNo, this.activities);
+  linkLine(line: ImportLine) {
+    this.applyScope(line);
+  }
+
+  private relinkLines() {
+    for (const line of this.lines) {
+      this.applyScope(line);
+    }
+  }
+
+  private startingQuotationType(): number | null {
+    if ((this.data.projectId ?? 0) <= 0) {
+      return null;
+    }
+    return this.linkedTypeIds.length === 1 ? this.linkedTypeIds[0] : null;
+  }
+
+  private keepScopeLabel() {
+    if (this.scopeLabelId != null && !this.scopeLabels.some((label) => label.id === this.scopeLabelId)) {
+      this.scopeLabelId = null;
+    }
+  }
+
+  private applyScope(line: ImportLine) {
+    const typeId = this.quotationTypeId ?? line.activityTypeId;
+    const match = matchQuotationScope(line.dsnNo, line.partNo, this.activities, this.labels, typeId, line.label, this.scopeLabelId);
+    line.activityId = match.activityId;
+    line.labelError = match.error ?? '';
     if (line.activityTypeId == null) {
       line.activityTypeId = this.activities.find((activity) => activity.id === line.activityId)?.typeId ?? null;
     }
@@ -1024,6 +1111,25 @@ export class ImportQuotationDialogComponent {
         line.quantity = '1';
       }
       this.recalculate(line);
+      const catalogPartId = this.catalogPartId(line.activityId, line.partNo);
+      const partLink = this.hasProject
+        ? projectQuotationPartLink({
+          dsnNo: line.dsnNo,
+          partNo: line.partNo,
+          partId: catalogPartId,
+          pickedPartNo: catalogPartId == null ? null : line.partNo,
+          activityId: line.activityId,
+        }, {
+          activities: this.activities,
+          labels: this.labels,
+          typeId: this.quotationTypeId ?? line.activityTypeId,
+          scopeLabelId: this.scopeLabelId,
+          listedOnProject: false,
+        })
+        : standaloneQuotationPartLink({
+          partNo: line.partNo,
+          partId: null,
+        });
       return {
         dsnNo: line.dsnNo.trim(),
         partNo: line.partNo.trim(),
@@ -1047,8 +1153,8 @@ export class ImportQuotationDialogComponent {
         quantity: this.quantity(line),
         totalPrice: this.money(line.totalPrice),
         activityId: line.activityId,
-        partId: this.catalogPartId(line.activityId, line.partNo),
-        linkPart: splitAlternativePartNumbers(line.partNo).length === 1,
+        partId: partLink.partId,
+        linkPart: partLink.linkPart,
         activityGroupId: null,
         currencyId: line.currencyId ?? this.currencyId,
       };
@@ -1146,6 +1252,7 @@ export class ImportQuotationDialogComponent {
       remarksColumn: '',
       arcColumn: '',
       locationColumn: '',
+      labelColumn: '',
       tagsColumn: '',
       additionalInfoColumn: '',
       quotedDateColumn: '',
@@ -1156,6 +1263,7 @@ export class ImportQuotationDialogComponent {
       currencyColumn: '',
       defaultDsnNo: '',
       defaultPartNo: '',
+      defaultLabel: '',
       defaultDescription: '',
       defaultCondition: 'NE',
       defaultActivityType: '',

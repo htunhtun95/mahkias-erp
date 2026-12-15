@@ -7,7 +7,8 @@ import { AutoGrowDirective } from '../../core/auto-grow';
 import { blockEnterSubmit } from '../../core/block-enter-submit';
 import { closeOnEscape } from '../../core/close-on-escape';
 import { whileBusy } from '../../core/while-busy';
-import { Activity, ActivityType, LookupValue, ProjectApiService } from '../../core/services/project-api.service';
+import { Activity, ActivityLabel, ActivityType, LookupValue, ProjectApiService } from '../../core/services/project-api.service';
+import { identityConflictMessage } from '../activity-identity';
 import { LookupComboboxComponent } from '../lookup-combobox/lookup-combobox';
 import { PartSuggestComponent } from '../part-suggest/part-suggest';
 import { PartSuggestion } from '../../core/services/project-api.service';
@@ -25,7 +26,7 @@ export class EditActivityDialog {
   private fb = inject(FormBuilder);
   private api = inject(ProjectApiService);
   private dialogRef = inject(MatDialogRef<EditActivityDialog, Activity | false>);
-  data = inject<{ activity: Activity; types: ActivityType[] }>(MAT_DIALOG_DATA);
+  data = inject<{ activity: Activity; types: ActivityType[]; activities?: Activity[]; labels?: ActivityLabel[] }>(MAT_DIALOG_DATA);
 
   onFieldEnter(event: Event) {
     blockEnterSubmit(event);
@@ -122,6 +123,27 @@ export class EditActivityDialog {
       return;
     }
 
+    if (String(value.dsnNo ?? '').trim().length > 100) {
+      this.error = 'DSN no must be 100 characters or fewer.';
+      return;
+    }
+
+    const identityError = identityConflictMessage(
+      (this.data.activities ?? [this.data.activity]).map((activity) => activity.id === this.data.activity.id
+        ? {
+          ...activity,
+          dsnNo: String(value.dsnNo ?? '').trim(),
+          partNo: String(value.partNo ?? ''),
+          typeId: value.typeId ? Number(value.typeId) : null,
+        }
+        : activity),
+      this.data.labels ?? [],
+    );
+    if (identityError) {
+      this.error = identityError;
+      return;
+    }
+
     this.dialogRef.disableClose = true;
     this.api
       .updateActivity(this.data.activity.id, {
@@ -147,7 +169,7 @@ export class EditActivityDialog {
       .subscribe({
         next: (activity) => this.dialogRef.close(activity),
         error: (err: HttpErrorResponse) => {
-          this.dialogRef.disableClose = false;
+          this.dialogRef.disableClose = true;
           const message = typeof err.error === 'string' ? err.error : err.error?.message;
           this.error = message || 'The activity could not be updated.';
         },

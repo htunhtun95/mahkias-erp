@@ -121,6 +121,7 @@ export interface ActivityLabel {
   projectId: number;
   name: string;
   typeId: number;
+  isCategory?: boolean;
   createdAt?: string | null;
   activityIds: number[];
   activityGroupIds: number[];
@@ -324,6 +325,7 @@ export interface QuotationListItem {
   validUntil?: string | null;
   remarks?: string | null;
   quotationTypeId?: number | null;
+  activityLabelId?: number | null;
   quotationType?: string | null;
   versionNumber?: number | null;
   isLatest?: boolean | null;
@@ -558,6 +560,7 @@ export interface QuotationExcelMapping {
     tags?: string;
     additionalInfo?: string;
     location?: string;
+    label?: string;
     quotedDate?: string;
     validUntil?: string;
     unitPrice?: string;
@@ -1031,14 +1034,17 @@ export class ProjectApiService {
     return this.cached(`${projectId}:labels`, () => this.http.get<ActivityLabel[]>(`${this.baseUrl}/projects/${projectId}/activity-labels`));
   }
 
-  createActivityLabel(projectId: number, name: string, typeId: number) {
-    return this.http.post<ActivityLabel>(`${this.baseUrl}/projects/${projectId}/activity-labels`, { name, typeId }).pipe(
+  createActivityLabel(projectId: number, name: string, typeId: number, isCategory = true) {
+    return this.http.post<ActivityLabel>(`${this.baseUrl}/projects/${projectId}/activity-labels`, { name, typeId, isCategory }).pipe(
       tap(() => this.forgetProject(projectId)),
     );
   }
 
-  updateActivityLabel(projectId: number, id: number, name: string) {
-    return this.http.put<ActivityLabel>(`${this.baseUrl}/projects/${projectId}/activity-labels/${id}`, { name }).pipe(
+  updateActivityLabel(projectId: number, id: number, name: string, isCategory?: boolean) {
+    return this.http.put<ActivityLabel>(`${this.baseUrl}/projects/${projectId}/activity-labels/${id}`, {
+      name,
+      isCategory: isCategory ?? null,
+    }).pipe(
       tap(() => this.forgetProject(projectId)),
     );
   }
@@ -1248,6 +1254,7 @@ export class ProjectApiService {
     validUntil?: string | null;
     remarks?: string | null;
     quotationTypeId?: number | null;
+    activityLabelId?: number | null;
     items: QuotationItemInput[];
     charges?: QuotationChargeInput[];
   }) {
@@ -1271,6 +1278,7 @@ export class ProjectApiService {
     validUntil?: string | null;
     remarks?: string | null;
     quotationTypeId?: number | null;
+    activityLabelId?: number | null;
     sourceQuotationId?: number | null;
     items: QuotationItemInput[];
     charges?: QuotationChargeInput[];
@@ -1289,6 +1297,7 @@ export class ProjectApiService {
       validUntil?: string | null;
       remarks?: string | null;
       quotationTypeId?: number | null;
+      activityLabelId?: number | null;
       items: QuotationItemInput[];
       charges?: QuotationChargeInput[];
     },
@@ -1305,6 +1314,9 @@ export class ProjectApiService {
     form.append('remarks', body.remarks ?? '');
     if (body.quotationTypeId != null) {
       form.append('quotationTypeId', String(body.quotationTypeId));
+    }
+    if (body.activityLabelId != null) {
+      form.append('activityLabelId', String(body.activityLabelId));
     }
     form.append('items', JSON.stringify(body.items));
     form.append('charges', JSON.stringify(body.charges ?? []));
@@ -1325,6 +1337,7 @@ export class ProjectApiService {
       validUntil?: string | null;
       remarks?: string | null;
       quotationTypeId?: number | null;
+      activityLabelId?: number | null;
       items: QuotationItemInput[];
       charges?: QuotationChargeInput[];
     },
@@ -1342,6 +1355,9 @@ export class ProjectApiService {
     form.append('remarks', body.remarks ?? '');
     if (body.quotationTypeId != null) {
       form.append('quotationTypeId', String(body.quotationTypeId));
+    }
+    if (body.activityLabelId != null) {
+      form.append('activityLabelId', String(body.activityLabelId));
     }
     form.append('items', JSON.stringify(body.items));
     form.append('charges', JSON.stringify(body.charges ?? []));
@@ -1381,6 +1397,7 @@ export class ProjectApiService {
       remarksColumn?: string;
       arcColumn?: string;
       locationColumn?: string;
+      labelColumn?: string;
       tagsColumn?: string;
       additionalInfoColumn?: string;
       quotedDateColumn?: string;
@@ -1390,6 +1407,7 @@ export class ProjectApiService {
       totalPriceColumn: string;
       defaultDsnNo: string;
       defaultPartNo: string;
+      defaultLabel?: string;
       defaultDescription: string;
       defaultCondition?: string;
       defaultActivityType?: string;
@@ -1424,6 +1442,8 @@ export class ProjectApiService {
     body.append('remarksColumn', mapping.remarksColumn ?? '');
     body.append('arcColumn', mapping.arcColumn ?? '');
     body.append('locationColumn', mapping.locationColumn ?? '');
+    body.append('labelColumn', mapping.labelColumn ?? '');
+    body.append('defaultLabel', mapping.defaultLabel ?? '');
     body.append('tagsColumn', mapping.tagsColumn ?? '');
     body.append('additionalInfoColumn', mapping.additionalInfoColumn ?? '');
     body.append('quotedDateColumn', mapping.quotedDateColumn ?? '');

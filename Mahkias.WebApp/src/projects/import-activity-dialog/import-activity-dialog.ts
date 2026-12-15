@@ -141,7 +141,7 @@ export class ImportActivityDialog {
   }
 
   cancel() {
-    if (this.isImporting) {
+    if (this.isImporting || this.validating || this.reading) {
       return;
     }
     this.dialogRef.close(false);

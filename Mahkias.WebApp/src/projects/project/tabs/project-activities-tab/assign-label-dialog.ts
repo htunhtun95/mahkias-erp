@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../../../app/material-module';
+import { closeOnEscape } from '../../../../core/close-on-escape';
 import { ActivityLabel } from '../../../../core/services/project-api.service';
 
 @Component({
@@ -17,6 +18,10 @@ export class AssignLabelDialog {
   selected = new Set<number>(this.sharedLabelIds());
   name = '';
   submitted = false;
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   cancel() {
     this.dialogRef.close(false);

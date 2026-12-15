@@ -164,18 +164,22 @@ h1 {
 
 .tab-bar {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 16px;
   margin-top: 20px;
   border-bottom: 1px solid #e8eaed;
 }
 
 .tabs {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   align-items: flex-end;
   gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
 }
 
 .tab {
@@ -266,22 +270,21 @@ h1 {
 .header-actions {
   display: flex;
   flex: 1 1 auto;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  min-width: 0;
-  padding-bottom: 8px;
+  margin-left: auto;
+  max-width: 100%;
 }
 
 .activity-filters {
   display: flex;
   align-items: center;
   flex: 1 1 auto;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
-  min-width: 0;
 }
 
 .activity-filter {
@@ -765,20 +768,6 @@ h1 {
 
   .documents-heading {
     flex-direction: column;
-  }
-
-  .tab-bar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .tabs {
-    overflow-x: auto;
-  }
-
-  .header-actions {
-    justify-content: flex-start;
-    padding-bottom: 12px;
   }
 }
 

@@ -1,7 +1,22 @@
 import { MatDialogRef } from '@angular/material/dialog';
 
-const closers: Array<() => void> = [];
+interface DialogPaneSource {
+  id: string;
+  _ref?: { overlayRef?: { overlayElement?: HTMLElement } };
+}
+
+interface EscapeCloser {
+  close: () => void;
+  pane: () => HTMLElement | null;
+}
+
+const closers: EscapeCloser[] = [];
 let listening = false;
+
+function dialogPane(dialogRef: MatDialogRef<unknown>): HTMLElement | null {
+  const source = dialogRef as unknown as DialogPaneSource;
+  return source._ref?.overlayRef?.overlayElement ?? (source.id ? document.getElementById(source.id) : null);
+}
 
 function installEscapeListener(): void {
   if (listening || typeof document === 'undefined') {
@@ -9,11 +24,11 @@ function installEscapeListener(): void {
   }
   listening = true;
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') {
+    if (event.key !== 'Escape' || event.repeat) {
       return;
     }
-    const close = closers[closers.length - 1];
-    if (!close) {
+    const closer = closers[closers.length - 1];
+    if (!closer) {
       return;
     }
     const panes = document.querySelectorAll('.cdk-overlay-pane').length;
@@ -23,20 +38,22 @@ function installEscapeListener(): void {
         return;
       }
       const top = open[open.length - 1];
-      if (!top?.classList.contains('po-new-panel')) {
+      const pane = closer.pane();
+      if (!top || !pane || top !== pane) {
         return;
       }
-      close();
+      closer.close();
     });
   }, true);
 }
 
-/** Closes the top full-screen dialog on Escape. A nested overlay, such as a date picker, keeps the dialog open. */
+/** Closes the top dialog on Escape. A nested overlay, such as a date picker or menu, keeps the dialog open. */
 export function closeOnEscape<T>(dialogRef: MatDialogRef<T>, close: () => void): void {
   installEscapeListener();
-  closers.push(close);
+  const entry: EscapeCloser = { close, pane: () => dialogPane(dialogRef) };
+  closers.push(entry);
   dialogRef.afterClosed().subscribe(() => {
-    const index = closers.lastIndexOf(close);
+    const index = closers.lastIndexOf(entry);
     if (index >= 0) {
       closers.splice(index, 1);
     }

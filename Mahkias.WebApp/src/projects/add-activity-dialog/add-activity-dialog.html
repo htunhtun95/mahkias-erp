@@ -56,7 +56,7 @@
             <tr [formGroupName]="$index">
               <th class="row-num" scope="row">{{ $index + 1 }}</th>
               <td class="cell col-text" [class.cell-invalid]="fieldInvalid($index, 'dsnNo')" [attr.data-hint]="fieldHint($index, 'dsnNo')" [attr.title]="fieldHint($index, 'dsnNo')">
-                <input formControlName="dsnNo" [attr.aria-invalid]="fieldInvalid($index, 'dsnNo')" />
+                <input formControlName="dsnNo" maxlength="100" [attr.aria-invalid]="fieldInvalid($index, 'dsnNo')" />
               </td>
               <td class="cell" [class.cell-invalid]="fieldInvalid($index, 'partNo')" [attr.data-hint]="partTitle($index)" [attr.title]="partTitle($index)">
                 <app-part-suggest

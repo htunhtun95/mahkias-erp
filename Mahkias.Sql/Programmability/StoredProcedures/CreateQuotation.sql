@@ -9,6 +9,7 @@ CREATE PROCEDURE [dbo].[CreateQuotation]
     @ValidUntil DATETIME = NULL,
     @Remarks NVARCHAR(MAX) = NULL,
     @QuotationTypeId INT = NULL,
+    @ActivityLabelId INT = NULL,
     @SourceQuotationId INT = NULL,
     @ProjectIds [dbo].[NumberTableType] READONLY,
     -- NumericValue1 = ActivityId, NumericValue2 = ActivityGroupId, NumericValue3 = AlternativePartId, NumericValue4 = Quantity, NumericValue5 = CurrencyId, NumericValue6 = MinimumQty, NumericValue7 = ActivityTypeId
@@ -74,6 +75,19 @@ BEGIN
             ;THROW 50017, N'Quotation type is not a valid activity type.', 1;
         END
 
+        IF @ActivityLabelId IS NOT NULL
+           AND NOT EXISTS (
+                SELECT 1
+                FROM projects.ActivityLabels AS L
+                INNER JOIN @ProjectIds AS P ON P.NumericID = L.ProjectId
+                WHERE L.Id = @ActivityLabelId
+                  AND L.IsCategory = 1
+                  AND (@QuotationTypeId IS NULL OR L.ActivityTypeId = @QuotationTypeId)
+           )
+        BEGIN
+            ;THROW 50018, N'The quotation label is not a valid label for this type.', 1;
+        END
+
         DECLARE @SourceRoot INT = NULL;
         DECLARE @SourceVersion INT = NULL;
         IF @SourceQuotationId IS NOT NULL
@@ -109,7 +123,7 @@ BEGIN
 
         DECLARE @Id INT;
 
-        INSERT INTO projects.Quotations (SupplierId, Code, SupplierReference, DriveFileLink, CurrencyId, ExchangeRate, BaseTotalAmount, QuotedDate, ValidUntil, Remarks, QuotationTypeId, VersionNumber, IsLatest)
+        INSERT INTO projects.Quotations (SupplierId, Code, SupplierReference, DriveFileLink, CurrencyId, ExchangeRate, BaseTotalAmount, QuotedDate, ValidUntil, Remarks, QuotationTypeId, ActivityLabelId, VersionNumber, IsLatest)
         VALUES (
             @SupplierId,
             N'T' + REPLACE(CONVERT(NVARCHAR(36), NEWID()), N'-', N''),
@@ -122,6 +136,7 @@ BEGIN
             @ValidUntil,
             NULLIF(LTRIM(RTRIM(@Remarks)), N''),
             @QuotationTypeId,
+            @ActivityLabelId,
             1,
             1
         );
@@ -148,6 +163,7 @@ BEGIN
                 ELSE N'Q-' + CAST(@Id AS NVARCHAR(20))
             END,
             QuotationTypeId = @QuotationTypeId,
+            ActivityLabelId = @ActivityLabelId,
             VersionNumber = @VersionNumber,
             IsLatest = 1,
             RootQuotationId = @RootId

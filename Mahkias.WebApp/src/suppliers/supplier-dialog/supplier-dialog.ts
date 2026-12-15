@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
 import { blockEnterSubmit } from '../../core/block-enter-submit';
+import { closeOnEscape } from '../../core/close-on-escape';
 import { requiredText } from '../../core/required-text';
 import { whileBusy } from '../../core/while-busy';
 import { ProjectApiService, Supplier } from '../../core/services/project-api.service';
@@ -24,6 +25,10 @@ export class SupplierDialog {
 
   isSaving = false;
   error = '';
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
   referenceError = '';
 
   form = this.fb.group({
@@ -91,7 +96,7 @@ export class SupplierDialog {
         this.dialogRef.close(this.isEdit ? true : saved);
       },
       error: (error: HttpErrorResponse) => {
-        this.dialogRef.disableClose = false;
+        this.dialogRef.disableClose = true;
         const message = error.error?.message || (this.isEdit ? 'The supplier could not be updated.' : 'The supplier could not be created.');
         if (error.status === 400 && /already in use/i.test(message)) {
           this.referenceError = message;

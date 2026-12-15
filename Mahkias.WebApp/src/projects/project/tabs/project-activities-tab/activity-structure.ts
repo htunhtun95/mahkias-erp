@@ -1,4 +1,5 @@
 import { Activity, ActivityGroup, ActivityLabel, ActivityQuotationLink } from '../../../../core/services/project-api.service';
+import { isCategoryScope } from '../../../activity-identity';
 
 export interface GroupBlock {
   group: ActivityGroup;
@@ -21,17 +22,22 @@ export interface LabelRemovalPlan {
   keepers: Activity[];
 }
 
-export function labelHasMembers(label: ActivityLabel): boolean {
-  return (label.activityIds?.length ?? 0) > 0 || (label.activityGroupIds?.length ?? 0) > 0;
-}
-
 export function labelsForType(labels: ActivityLabel[], typeId: number | null): ActivityLabel[] {
   if (typeId == null) {
     return [];
   }
   return labels
-    .filter((label) => label.typeId === typeId && labelHasMembers(label))
+    .filter((label) => label.typeId === typeId && !isCategoryScope(label))
     .sort(byCreatedAt);
+}
+
+export function labelsOfType(labels: ActivityLabel[], typeId: number | null): ActivityLabel[] {
+  if (typeId == null) {
+    return [];
+  }
+  return labels
+    .filter((label) => label.typeId === typeId)
+    .sort((left, right) => left.name.localeCompare(right.name) || left.id - right.id);
 }
 
 function byCreatedAt(left: ActivityLabel, right: ActivityLabel): number {

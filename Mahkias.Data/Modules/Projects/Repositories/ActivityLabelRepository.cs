@@ -20,7 +20,7 @@ namespace Mahkias.Data.Modules.Projects.Repositories
             {
                 await DeleteEmptyCoreAsync(projectId);
                 using (var command = new SqlCommand(@"
-SELECT Id, ProjectId, Name, ActivityTypeId, CreatedAt
+SELECT Id, ProjectId, Name, ActivityTypeId, IsCategory, CreatedAt
 FROM projects.ActivityLabels
 WHERE ProjectId = @ProjectId
 ORDER BY Name, Id", _connection))
@@ -35,6 +35,7 @@ ORDER BY Name, Id", _connection))
                             ProjectId = reader.ReadIntValue("ProjectId"),
                             Name = reader.ReadStringValue("Name"),
                             TypeId = reader.ReadIntValue("ActivityTypeId"),
+                            IsCategory = reader.ReadBooleanValue("IsCategory"),
                             CreatedAt = reader.ReadDateTimeValue("CreatedAt"),
                         });
                     }
@@ -87,7 +88,7 @@ WHERE AL.ProjectId = @ProjectId", _connection))
             return labels;
         }
 
-        public async Task<ActivityGroupAssignResult> CreateAsync(int projectId, string name, int typeId)
+        public async Task<ActivityGroupAssignResult> CreateAsync(int projectId, string name, int typeId, bool isCategory = true)
         {
             var result = new ActivityGroupAssignResult();
             var labelName = (name ?? string.Empty).Trim();
@@ -106,7 +107,29 @@ WHERE AL.ProjectId = @ProjectId", _connection))
             _connection.Open();
             try
             {
-                result.Updated = await FindOrInsertLabelIdAsync(projectId, typeId, labelName);
+                var existingId = await FindLabelIdAsync(projectId, typeId, labelName);
+                if (existingId > 0)
+                {
+                    result.Updated = existingId;
+                    return result;
+                }
+
+                try
+                {
+                    using var insert = new SqlCommand(@"
+INSERT INTO projects.ActivityLabels (ProjectId, Name, ActivityTypeId, IsCategory)
+OUTPUT INSERTED.Id
+VALUES (@ProjectId, @Name, @TypeId, @IsCategory)", _connection);
+                    insert.Parameters.AddInt("ProjectId", projectId);
+                    insert.Parameters.AddNVarChar("Name", labelName, 200);
+                    insert.Parameters.AddInt("TypeId", typeId);
+                    insert.Parameters.AddBit("IsCategory", isCategory);
+                    result.Updated = Convert.ToInt32(await insert.ExecuteScalarAsync());
+                }
+                catch (SqlException ex) when (ex.Number == 2601 || ex.Number == 2627)
+                {
+                    result.Updated = await FindLabelIdAsync(projectId, typeId, labelName);
+                }
                 if (result.Updated <= 0)
                 {
                     result.Error = "The label could not be created.";
@@ -120,7 +143,7 @@ WHERE AL.ProjectId = @ProjectId", _connection))
             }
         }
 
-        public async Task<ActivityGroupAssignResult> RenameAsync(int id, int projectId, string name)
+        public async Task<ActivityGroupAssignResult> RenameAsync(int id, int projectId, string name, bool? isCategory = null)
         {
             var result = new ActivityGroupAssignResult();
             var labelName = (name ?? string.Empty).Trim();
@@ -137,12 +160,14 @@ WHERE AL.ProjectId = @ProjectId", _connection))
             }
 
             _connection.Open();
+            SqlTransaction transaction = null;
             try
             {
                 int typeId;
                 string currentName;
+                bool currentCategory;
                 using (var read = new SqlCommand(@"
-SELECT ActivityTypeId, Name
+SELECT ActivityTypeId, Name, IsCategory
 FROM projects.ActivityLabels
 WHERE Id = @Id
   AND ProjectId = @ProjectId", _connection))
@@ -158,9 +183,11 @@ WHERE Id = @Id
 
                     typeId = reader.ReadIntValue("ActivityTypeId");
                     currentName = reader.ReadStringValue("Name");
+                    currentCategory = reader.ReadBooleanValue("IsCategory");
                 }
 
-                if (string.Equals(currentName.Trim(), labelName, StringComparison.Ordinal))
+                var categoryChanges = isCategory.HasValue && isCategory.Value != currentCategory;
+                if (string.Equals(currentName.Trim(), labelName, StringComparison.Ordinal) && !categoryChanges)
                 {
                     result.Updated = id;
                     return result;
@@ -173,30 +200,54 @@ WHERE Id = @Id
                     return result;
                 }
 
-                using var update = new SqlCommand(@"
+                transaction = _connection.BeginTransaction();
+                using (var update = new SqlCommand(@"
 UPDATE projects.ActivityLabels
-SET Name = @Name
+SET Name = @Name,
+    IsCategory = COALESCE(@IsCategory, IsCategory)
 WHERE Id = @Id
-  AND ProjectId = @ProjectId", _connection);
-                update.Parameters.AddNVarChar("Name", labelName, 200);
-                update.Parameters.AddInt("Id", id);
-                update.Parameters.AddInt("ProjectId", projectId);
-                if (await update.ExecuteNonQueryAsync() <= 0)
+  AND ProjectId = @ProjectId", _connection, transaction))
                 {
-                    result.Missing = true;
-                    return result;
+                    update.Parameters.AddNVarChar("Name", labelName, 200);
+                    update.Parameters.Add(new SqlParameter("@IsCategory", SqlDbType.Bit)
+                    {
+                        Value = (object)isCategory ?? DBNull.Value,
+                    });
+                    update.Parameters.AddInt("Id", id);
+                    update.Parameters.AddInt("ProjectId", projectId);
+                    if (await update.ExecuteNonQueryAsync() <= 0)
+                    {
+                        transaction.Rollback();
+                        result.Missing = true;
+                        return result;
+                    }
                 }
 
+                if (categoryChanges)
+                {
+                    var affected = await ActivityIdsForLabelAsync(projectId, id, transaction);
+                    await ActivityIdentityGuard.EnsureAsync(_connection, transaction, projectId, affected);
+                }
+
+                transaction.Commit();
                 result.Updated = id;
+                return result;
+            }
+            catch (InvalidOperationException ex)
+            {
+                transaction?.Rollback();
+                result.Error = ex.Message;
                 return result;
             }
             catch (SqlException ex) when (ex.Number == 2601 || ex.Number == 2627)
             {
+                transaction?.Rollback();
                 result.Error = "A label with this name already exists.";
                 return result;
             }
             finally
             {
+                transaction?.Dispose();
                 _connection.Close();
             }
         }
@@ -265,6 +316,24 @@ VALUES (@LabelId, @ActivityId)", _connection);
                 link.Parameters.AddInt("LabelId", labelId);
                 link.Parameters.AddInt("ActivityId", activityId);
                 await link.ExecuteNonQueryAsync();
+                try
+                {
+                    await ActivityIdentityGuard.EnsureAsync(_connection, null, projectId, new[] { activityId });
+                }
+                catch (InvalidOperationException ex)
+                {
+                    using var undo = new SqlCommand(@"
+DELETE FROM projects.ActivityLabelActivities
+WHERE ActivityLabelId = @LabelId
+  AND ActivityId = @ActivityId", _connection);
+                    undo.Parameters.AddInt("LabelId", labelId);
+                    undo.Parameters.AddInt("ActivityId", activityId);
+                    await undo.ExecuteNonQueryAsync();
+                    result.Error = ex.Message;
+                    result.Updated = 0;
+                    return result;
+                }
+
                 result.Updated = labelId;
                 return result;
             }
@@ -317,18 +386,35 @@ ORDER BY Id", _connection);
 
         public async Task<bool> DeleteAsync(int id, int projectId)
         {
-            using var command = new SqlCommand(@"
-DELETE FROM projects.ActivityLabels
-WHERE Id = @Id AND ProjectId = @ProjectId", _connection);
-            command.Parameters.AddInt("Id", id);
-            command.Parameters.AddInt("ProjectId", projectId);
             _connection.Open();
+            SqlTransaction transaction = null;
             try
             {
-                return await command.ExecuteNonQueryAsync() > 0;
+                transaction = _connection.BeginTransaction();
+                using var command = new SqlCommand(@"
+DELETE FROM projects.ActivityLabels
+WHERE Id = @Id AND ProjectId = @ProjectId", _connection, transaction);
+                command.Parameters.AddInt("Id", id);
+                command.Parameters.AddInt("ProjectId", projectId);
+                var affected = await ActivityIdsForLabelAsync(projectId, id, transaction);
+                if (await command.ExecuteNonQueryAsync() <= 0)
+                {
+                    transaction.Rollback();
+                    return false;
+                }
+
+                await ActivityIdentityGuard.EnsureAsync(_connection, transaction, projectId, affected);
+                transaction.Commit();
+                return true;
+            }
+            catch
+            {
+                transaction?.Rollback();
+                throw;
             }
             finally
             {
+                transaction?.Dispose();
                 _connection.Close();
             }
         }
@@ -374,8 +460,11 @@ SELECT Updated = @@ROWCOUNT, Missing = 0;", _connection);
                 Value = (object)labelId ?? DBNull.Value,
             });
             _connection.Open();
+            SqlTransaction transaction = null;
             try
             {
+                transaction = _connection.BeginTransaction();
+                command.Transaction = transaction;
                 using (var reader = await command.ExecuteReaderAsync())
                 {
                     if (await reader.ReadAsync())
@@ -387,11 +476,21 @@ SELECT Updated = @@ROWCOUNT, Missing = 0;", _connection);
 
                 if (!result.Missing)
                 {
-                    await DeleteEmptyCoreAsync(projectId);
+                    await ActivityIdentityGuard.EnsureAsync(_connection, transaction, projectId, new[] { activityId });
                 }
+
+                transaction.Commit();
+            }
+            catch (InvalidOperationException ex)
+            {
+                transaction?.Rollback();
+                result.Error = ex.Message;
+                result.Updated = 0;
+                result.Missing = false;
             }
             finally
             {
+                transaction?.Dispose();
                 _connection.Close();
             }
 
@@ -410,32 +509,54 @@ SELECT Updated = @@ROWCOUNT, Missing = 0;", _connection);
             }
 
             _connection.Open();
+            SqlTransaction transaction = null;
             try
             {
+                transaction = _connection.BeginTransaction();
                 var updated = 0;
                 if (activities.Length > 0)
                 {
-                    updated += await DeleteLinksAsync(projectId, activities, labelId, forGroups: false);
+                    updated += await DeleteLinksAsync(projectId, activities, labelId, forGroups: false, transaction);
                 }
 
                 if (groups.Length > 0)
                 {
-                    updated += await DeleteLinksAsync(projectId, groups, labelId, forGroups: true);
+                    updated += await DeleteLinksAsync(projectId, groups, labelId, forGroups: true, transaction);
                 }
 
-                await DeleteEmptyCoreAsync(projectId);
+                var affected = activities.ToList();
+                if (groups.Length > 0)
+                {
+                    affected.AddRange(await ActivityIdsInGroupsAsync(projectId, groups, transaction));
+                }
+
+                await ActivityIdentityGuard.EnsureAsync(_connection, transaction, projectId, affected);
+                transaction.Commit();
                 result.Updated = updated;
+                return result;
+            }
+            catch (InvalidOperationException ex)
+            {
+                transaction?.Rollback();
+                result.Error = ex.Message;
+                result.Updated = 0;
                 return result;
             }
             finally
             {
+                transaction?.Dispose();
                 _connection.Close();
             }
         }
 
         public async Task ClearMismatchedAsync(int projectId)
         {
-            using var command = new SqlCommand(@"
+            _connection.Open();
+            SqlTransaction transaction = null;
+            try
+            {
+                transaction = _connection.BeginTransaction();
+                using var command = new SqlCommand(@"
 DELETE L
 FROM projects.ActivityLabelActivities AS L
 INNER JOIN projects.ActivityLabels AS AL ON AL.Id = L.ActivityLabelId
@@ -448,16 +569,21 @@ FROM projects.ActivityLabelGroups AS L
 INNER JOIN projects.ActivityLabels AS AL ON AL.Id = L.ActivityLabelId
 INNER JOIN projects.ActivityGroups AS G ON G.Id = L.ActivityGroupId
 WHERE AL.ProjectId = @ProjectId
-  AND (G.ActivityTypeId IS NULL OR G.ActivityTypeId <> AL.ActivityTypeId);", _connection);
-            command.Parameters.AddInt("ProjectId", projectId);
-            _connection.Open();
-            try
-            {
+  AND (G.ActivityTypeId IS NULL OR G.ActivityTypeId <> AL.ActivityTypeId);", _connection, transaction);
+                command.Parameters.AddInt("ProjectId", projectId);
+                var affected = await MismatchedActivityIdsAsync(projectId, transaction);
                 await command.ExecuteNonQueryAsync();
-                await DeleteEmptyCoreAsync(projectId);
+                await ActivityIdentityGuard.EnsureAsync(_connection, transaction, projectId, affected);
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction?.Rollback();
+                throw;
             }
             finally
             {
+                transaction?.Dispose();
                 _connection.Close();
             }
         }
@@ -535,11 +661,18 @@ WHERE AL.ProjectId = @ProjectId
                     }
                 }
 
+                var affected = forGroups
+                    ? await ActivityIdsInGroupsAsync(projectId, members, transaction)
+                    : members.ToList();
+                await ActivityIdentityGuard.EnsureAsync(_connection, transaction, projectId, affected);
                 transaction.Commit();
-                transaction.Dispose();
-                transaction = null;
-                await DeleteEmptyCoreAsync(projectId);
                 result.Updated = members.Length;
+                return result;
+            }
+            catch (InvalidOperationException ex)
+            {
+                transaction?.Rollback();
+                result.Error = ex.Message;
                 return result;
             }
             catch
@@ -686,26 +819,12 @@ WHERE ProjectId = @ProjectId
             }
         }
 
-        private async Task DeleteEmptyCoreAsync(int projectId)
+        private Task DeleteEmptyCoreAsync(int projectId)
         {
-            using var command = new SqlCommand(@"
-DELETE AL
-FROM projects.ActivityLabels AS AL
-WHERE AL.ProjectId = @ProjectId
-  AND NOT EXISTS (
-        SELECT 1
-        FROM projects.ActivityLabelActivities AS X
-        INNER JOIN projects.Activities AS A ON A.Id = X.ActivityId AND A.IsDeleted = 0
-        WHERE X.ActivityLabelId = AL.Id)
-  AND NOT EXISTS (
-        SELECT 1
-        FROM projects.ActivityLabelGroups AS G
-        WHERE G.ActivityLabelId = AL.Id);", _connection);
-            command.Parameters.AddInt("ProjectId", projectId);
-            await command.ExecuteNonQueryAsync();
+            return Task.CompletedTask;
         }
 
-        private async Task<int> DeleteLinksAsync(int projectId, int[] ids, int? labelId, bool forGroups)
+        private async Task<int> DeleteLinksAsync(int projectId, int[] ids, int? labelId, bool forGroups, SqlTransaction transaction)
         {
             using var command = new SqlCommand();
             var names = ParameterNames(ids, "R");
@@ -723,6 +842,7 @@ WHERE AL.ProjectId = @ProjectId
   AND L.ActivityId IN ({names})
   AND (@LabelId IS NULL OR L.ActivityLabelId = @LabelId)";
             command.Connection = _connection;
+            command.Transaction = transaction;
             command.Parameters.AddInt("ProjectId", projectId);
             command.Parameters.Add(new SqlParameter("@LabelId", SqlDbType.Int)
             {
@@ -730,6 +850,102 @@ WHERE AL.ProjectId = @ProjectId
             });
             AddIds(command, ids, "R");
             return await command.ExecuteNonQueryAsync();
+        }
+
+        private async Task<List<int>> ActivityIdsForLabelAsync(int projectId, int labelId, SqlTransaction transaction)
+        {
+            using var command = new SqlCommand(@"
+SELECT A.Id
+FROM projects.Activities AS A
+WHERE A.ProjectId = @ProjectId
+  AND A.IsDeleted = 0
+  AND (
+      EXISTS (
+          SELECT 1
+          FROM projects.ActivityLabelActivities AS L
+          WHERE L.ActivityLabelId = @LabelId
+            AND L.ActivityId = A.Id
+      )
+      OR (
+          A.ActivityGroupId IS NOT NULL
+          AND EXISTS (
+              SELECT 1
+              FROM projects.ActivityLabelGroups AS G
+              WHERE G.ActivityLabelId = @LabelId
+                AND G.ActivityGroupId = A.ActivityGroupId
+          )
+      )
+  )", _connection, transaction);
+            command.Parameters.AddInt("ProjectId", projectId);
+            command.Parameters.AddInt("LabelId", labelId);
+            return await ReadIdsAsync(command);
+        }
+
+        private async Task<List<int>> ActivityIdsInGroupsAsync(int projectId, int[] groupIds, SqlTransaction transaction)
+        {
+            if (groupIds.Length == 0)
+            {
+                return new List<int>();
+            }
+
+            using var command = new SqlCommand();
+            var names = ParameterNames(groupIds, "G");
+            command.CommandText = $@"
+SELECT Id
+FROM projects.Activities
+WHERE ProjectId = @ProjectId
+  AND IsDeleted = 0
+  AND ActivityGroupId IN ({names})";
+            command.Connection = _connection;
+            command.Transaction = transaction;
+            command.Parameters.AddInt("ProjectId", projectId);
+            AddIds(command, groupIds, "G");
+            return await ReadIdsAsync(command);
+        }
+
+        private async Task<List<int>> MismatchedActivityIdsAsync(int projectId, SqlTransaction transaction)
+        {
+            using var command = new SqlCommand(@"
+SELECT DISTINCT A.Id
+FROM projects.Activities AS A
+WHERE A.ProjectId = @ProjectId
+  AND A.IsDeleted = 0
+  AND (
+      EXISTS (
+          SELECT 1
+          FROM projects.ActivityLabelActivities AS L
+          INNER JOIN projects.ActivityLabels AS AL ON AL.Id = L.ActivityLabelId
+          WHERE L.ActivityId = A.Id
+            AND AL.ProjectId = @ProjectId
+            AND (A.ActivityTypeId IS NULL OR A.ActivityTypeId <> AL.ActivityTypeId)
+      )
+      OR (
+          A.ActivityGroupId IS NOT NULL
+          AND EXISTS (
+              SELECT 1
+              FROM projects.ActivityLabelGroups AS G
+              INNER JOIN projects.ActivityLabels AS AL ON AL.Id = G.ActivityLabelId
+              INNER JOIN projects.ActivityGroups AS AG ON AG.Id = G.ActivityGroupId
+              WHERE G.ActivityGroupId = A.ActivityGroupId
+                AND AL.ProjectId = @ProjectId
+                AND (AG.ActivityTypeId IS NULL OR AG.ActivityTypeId <> AL.ActivityTypeId)
+          )
+      )
+  )", _connection, transaction);
+            command.Parameters.AddInt("ProjectId", projectId);
+            return await ReadIdsAsync(command);
+        }
+
+        private static async Task<List<int>> ReadIdsAsync(SqlCommand command)
+        {
+            var ids = new List<int>();
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                ids.Add(reader.GetInt32(0));
+            }
+
+            return ids;
         }
 
         private static string ParameterNames(int[] ids, string prefix)

@@ -1,6 +1,6 @@
 import { Overlay, OverlayRef } from '@angular/cdk/overlay';
 import { TemplatePortal } from '@angular/cdk/portal';
-import { Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, TemplateRef, ViewChild, ViewContainerRef, inject } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, TemplateRef, ViewChild, ViewContainerRef, inject } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 
 @Component({
@@ -150,11 +150,12 @@ import { MatIconModule } from '@angular/material/icon';
     }
   `,
 })
-export class LookupComboboxComponent implements OnChanges, OnDestroy {
+export class LookupComboboxComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() value = '';
   @Input() options: string[] = [];
   @Input() disabled = false;
   @Input() ariaLabel = 'Lookup';
+  @Input() takeFocus = false;
   @Output() valueChange = new EventEmitter<string>();
   @Output() committed = new EventEmitter<void>();
   @ViewChild('origin') private origin?: ElementRef<HTMLInputElement>;
@@ -174,6 +175,12 @@ export class LookupComboboxComponent implements OnChanges, OnDestroy {
   private scrollTargets: HTMLElement[] = [];
   private focused = false;
   private filtering = false;
+
+  ngAfterViewInit() {
+    if (this.takeFocus && !this.disabled) {
+      this.origin?.nativeElement.focus();
+    }
+  }
 
   ngOnChanges() {
     if (!this.focused) {

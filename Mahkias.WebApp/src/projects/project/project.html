@@ -95,6 +95,16 @@
       >
         History
       </button>
+      <button
+        class="tab"
+        type="button"
+        role="tab"
+        [class.active]="tab === 'labels'"
+        [attr.aria-selected]="tab === 'labels'"
+        (click)="selectTab('labels')"
+      >
+        Labels
+      </button>
     </div>
 
     <div class="header-actions">
@@ -215,6 +225,12 @@
             Manage documents
           </button>
         }
+        @case ('labels') {
+          <button class="action-primary" type="button" (click)="openAddLabel()" [disabled]="isDeleting">
+            <mat-icon>add</mat-icon>
+            Add Label
+          </button>
+        }
       }
     </div>
   </div>
@@ -288,6 +304,14 @@
     @if (tab === 'history') {
       <app-project-history-tab class="tab-panel" [project]="project" />
     }
+    <app-project-labels-tab
+      class="tab-panel"
+      [class.is-hidden]="tab !== 'labels'"
+      [project]="project"
+      [types]="types"
+      [active]="tab === 'labels'"
+      (labelsChanged)="onLabelsChanged()"
+    />
   </div>
 } @else {
   <p class="error">{{ error || 'Project not found.' }}</p>

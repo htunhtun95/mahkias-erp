@@ -1,0 +1,59 @@
+@if (isSaving) {
+  <div class="import-overlay" role="status" aria-live="polite" aria-busy="true">
+    <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+    <div class="import-overlay-body">
+      <mat-spinner diameter="40"></mat-spinner>
+      <p>Saving...</p>
+    </div>
+  </div>
+}
+<header class="erp-modal-header">
+  <div class="erp-modal-title">
+    <div>
+      <h2>{{ editing ? 'Edit Label' : 'Add Label' }}</h2>
+      <p class="erp-modal-note">Labels that are not categories share DSN and part numbers with activities that have no label. Each category label keeps its own list.</p>
+    </div>
+    <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="isSaving" (click)="cancel()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+</header>
+<form [formGroup]="form" (ngSubmit)="save()" (keydown.enter)="onFieldEnter($event)">
+  <div class="field" [class.invalid]="nameInvalid">
+    <label class="name" for="label-editor-name">Name<span class="required" aria-hidden="true">*</span></label>
+    <input id="label-editor-name" #nameInput formControlName="name" maxlength="200" autocomplete="off" />
+    <p class="error">
+      @if (nameInvalid && duplicate) {
+        A label with this name already exists for this type.
+      } @else if (nameInvalid) {
+        Name is required
+      }
+    </p>
+  </div>
+  <div class="field" [class.invalid]="typeInvalid">
+    <label class="name" for="label-editor-type">Type<span class="required" aria-hidden="true">*</span></label>
+    <select id="label-editor-type" formControlName="typeId">
+      <option [ngValue]="null">Select type</option>
+      @for (type of data.types; track type.id) {
+        <option [ngValue]="type.id">{{ type.name }}</option>
+      }
+    </select>
+    <p class="error">Type is required</p>
+  </div>
+  <label class="check">
+    <input type="checkbox" formControlName="isCategory" />
+    Category
+  </label>
+  @if (error) {
+    <p class="form-error">{{ error }}</p>
+  }
+  <div class="actions erp-modal-footer">
+    <button type="button" class="btn ghost" (click)="cancel()" [disabled]="isSaving">Cancel</button>
+    <button type="submit" class="btn primary" [disabled]="isSaving" [attr.aria-busy]="isSaving">
+      @if (isSaving) {
+        <mat-spinner diameter="18"></mat-spinner>
+      }
+      {{ isSaving ? 'Saving...' : (editing ? 'Save' : 'Add label') }}
+    </button>
+  </div>
+</form>

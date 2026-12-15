@@ -54,6 +54,10 @@ namespace Mahkias.Api.Helpers
                 {
                     rowErrors.Add(Issue(row.RowNumber, "DSN No", "Field is missing."));
                 }
+                else if (dsnNo.Trim().Length > 100)
+                {
+                    rowErrors.Add(Issue(row.RowNumber, "DSN No", "DSN No must be 100 characters or fewer."));
+                }
 
                 var partNo = TextOrDefault(partRaw, form?.DefaultPartNo);
                 if (string.IsNullOrWhiteSpace(partNo))

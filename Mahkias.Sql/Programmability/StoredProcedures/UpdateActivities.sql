@@ -160,6 +160,19 @@ BEGIN
         CLOSE part_rows;
         DEALLOCATE part_rows;
 
+        DECLARE @IdentityProjectId INT = (SELECT MIN(ProjectId) FROM @Updated);
+        DECLARE @IdentityIds NVARCHAR(MAX);
+        WHILE @IdentityProjectId IS NOT NULL
+        BEGIN
+            SET @IdentityIds = (
+                SELECT STRING_AGG(CAST(ActivityId AS NVARCHAR(20)), N',')
+                FROM @Updated
+                WHERE ProjectId = @IdentityProjectId
+            );
+            EXEC dbo.ValidateActivityIdentities @ProjectId = @IdentityProjectId, @ActivityIds = @IdentityIds;
+            SELECT @IdentityProjectId = MIN(ProjectId) FROM @Updated WHERE ProjectId > @IdentityProjectId;
+        END
+
         COMMIT TRANSACTION;
         SELECT Updated = (SELECT COUNT(*) FROM @Updated);
     END TRY

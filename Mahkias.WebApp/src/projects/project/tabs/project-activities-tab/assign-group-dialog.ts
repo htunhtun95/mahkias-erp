@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatRadioModule } from '@angular/material/radio';
 import { MaterialModule } from '../../../../app/material-module';
+import { closeOnEscape } from '../../../../core/close-on-escape';
 import { ActivityGroup } from '../../../../core/services/project-api.service';
 
 @Component({
@@ -19,6 +20,10 @@ export class AssignGroupDialog {
   groupId: number | null = this.data.groups[0]?.id ?? null;
   name = '';
   submitted = false;
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   cancel() {
     this.dialogRef.close(false);

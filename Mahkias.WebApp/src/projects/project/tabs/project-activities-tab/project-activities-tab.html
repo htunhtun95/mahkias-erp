@@ -191,7 +191,7 @@
                       </label>
                       @if (isRowEditable(group, activity)) {
                         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="cell-field" [class.invalid]="fieldInvalid(activity, 'dsnNo')">
-                          <input matInput [(ngModel)]="draft(activity).dsnNo" [ngModelOptions]="{ standalone: true }" aria-label="DSN no" [disabled]="isSaving" />
+                          <input matInput [(ngModel)]="draft(activity).dsnNo" [ngModelOptions]="{ standalone: true }" maxlength="100" aria-label="DSN no" [disabled]="isSaving" />
                         </mat-form-field>
                         <div class="part-edit" [class.invalid]="fieldInvalid(activity, 'partNo')" [attr.title]="partTitle(activity)">
                           <app-part-suggest
@@ -309,7 +309,7 @@
                 </label>
                 @if (isRowEditable(group, activity)) {
                   <mat-form-field appearance="outline" subscriptSizing="dynamic" class="cell-field" [class.invalid]="fieldInvalid(activity, 'dsnNo')">
-                    <input matInput [(ngModel)]="draft(activity).dsnNo" [ngModelOptions]="{ standalone: true }" aria-label="DSN no" [disabled]="isSaving" />
+                    <input matInput [(ngModel)]="draft(activity).dsnNo" [ngModelOptions]="{ standalone: true }" maxlength="100" aria-label="DSN no" [disabled]="isSaving" />
                   </mat-form-field>
                   <div class="part-edit" [class.invalid]="fieldInvalid(activity, 'partNo')" [attr.title]="partTitle(activity)">
                     <app-part-suggest

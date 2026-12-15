@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
+import { closeOnEscape } from '../../core/close-on-escape';
 
 @Component({
   selector: 'app-confirm-dialog',
@@ -18,6 +19,10 @@ export class ConfirmDialog {
     allowConfirm?: boolean;
     cancelLabel?: string;
   }>(MAT_DIALOG_DATA);
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   cancel() {
     this.dialogRef.close(false);

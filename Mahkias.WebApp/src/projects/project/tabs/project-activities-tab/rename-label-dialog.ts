@@ -3,6 +3,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors } f
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../../../app/material-module';
 import { blockEnterSubmit } from '../../../../core/block-enter-submit';
+import { closeOnEscape } from '../../../../core/close-on-escape';
 import { requiredText } from '../../../../core/required-text';
 import { ActivityLabel } from '../../../../core/services/project-api.service';
 
@@ -18,6 +19,10 @@ export class RenameLabelDialog implements AfterViewInit {
   private dialogRef = inject(MatDialogRef<RenameLabelDialog>);
   data = inject<{ label: ActivityLabel; labels?: ActivityLabel[] }>(MAT_DIALOG_DATA);
   @ViewChild('nameInput') nameInput?: ElementRef<HTMLInputElement>;
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   ngAfterViewInit() {
     setTimeout(() => {

@@ -11,7 +11,7 @@
   <header class="quotation-dialog-header">
     <div class="title-row">
       <h2>{{ title }}</h2>
-      <button class="icon-close erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="saving" (click)="close()">
+      <button class="icon-close erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="saving || loading" (click)="close()">
         <mat-icon>close</mat-icon>
       </button>
     </div>
@@ -159,7 +159,7 @@
                         <mat-icon>warning</mat-icon>
                       }
                     </span>
-                    <input [attr.disabled]="saving ? '' : null" [ngModel]="row.dsnNo" (ngModelChange)="setDsn(row, $event); touch(row, 'dsn')" (blur)="touch(row, 'dsn')" [name]="'dsn' + row.key" autocomplete="off" aria-label="DSN No" />
+                    <input [attr.disabled]="saving ? '' : null" [ngModel]="row.dsnNo" (ngModelChange)="setDsn(row, $event); touch(row, 'dsn')" (blur)="touch(row, 'dsn')" [name]="'dsn' + row.key" maxlength="100" autocomplete="off" aria-label="DSN No" />
                   </span>
                 </td>
                 <td class="cell part" [class.invalid]="invalid(row, 'part') && interacted(row, 'part')">
@@ -175,8 +175,6 @@
                 </td>
                 <td class="cell description">
                   <textarea
-                    cdkTextareaAutosize
-                    cdkAutosizeMinRows="1"
                     rows="1"
                     [disabled]="saving"
                     [(ngModel)]="row.description"
@@ -278,7 +276,7 @@
     }
     <div class="footer-actions">
       <span class="spacer"></span>
-      <button class="ghost" type="button" (click)="close()" [disabled]="saving">Cancel</button>
+      <button class="ghost" type="button" (click)="close()" [disabled]="saving || loading">Cancel</button>
       <button class="primary" type="button" (click)="save()" [disabled]="loading || saving || !canSave">
         @if (saving) {
           <mat-spinner diameter="18"></mat-spinner>

@@ -47,6 +47,10 @@ namespace Mahkias.Api.Controllers
                 {
                     errors.Add(new { id = activity.Id, field = "DSN No", message = "Field is missing." });
                 }
+                else if (activity.DSNNo.Trim().Length > 100)
+                {
+                    errors.Add(new { id = activity.Id, field = "DSN No", message = "DSN no must be 100 characters or fewer." });
+                }
 
                 if (string.IsNullOrWhiteSpace(activity.PartNo))
                 {
@@ -102,7 +106,15 @@ namespace Mahkias.Api.Controllers
                     CSO = activity.CSO
                 }
             }).ToList();
-            var updated = await _uow.Activities.UpdateBatchAsync(writes);
+            int updated;
+            try
+            {
+                updated = await _uow.Activities.UpdateBatchAsync(writes);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
 
             if (updated <= 0)
             {
@@ -121,7 +133,14 @@ namespace Mahkias.Api.Controllers
 
             foreach (var projectId in activities.Select(activity => activity.ProjectId).Distinct())
             {
-                await _uow.ActivityLabels.ClearMismatchedAsync(projectId);
+                try
+                {
+                    await _uow.ActivityLabels.ClearMismatchedAsync(projectId);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return BadRequest(new { message = ex.Message });
+                }
             }
 
             return Ok(new { updated });
@@ -138,6 +157,28 @@ namespace Mahkias.Api.Controllers
             if (string.IsNullOrWhiteSpace(request.PartNo))
             {
                 return BadRequest("Part no is required.");
+            }
+
+            if (string.IsNullOrWhiteSpace(request.DSNNo))
+            {
+                return BadRequest(new { message = "DSN no is required." });
+            }
+
+            if (request.DSNNo.Trim().Length > 100)
+            {
+                return BadRequest(new { message = "DSN no must be 100 characters or fewer." });
+            }
+
+            var longField = LimitedField(request.Unit, "Unit")
+                ?? LimitedField(request.Condition, "Condition")
+                ?? LimitedField(request.SerialNo, "Serial no")
+                ?? LimitedField(request.TSN, "TSN")
+                ?? LimitedField(request.TSO, "TSO")
+                ?? LimitedField(request.CSN, "CSN")
+                ?? LimitedField(request.CSO, "CSO");
+            if (longField != null)
+            {
+                return BadRequest(new { message = longField });
             }
 
             if (request.TypeId == null || request.TypeId <= 0)
@@ -169,38 +210,59 @@ namespace Mahkias.Api.Controllers
                 CSN = request.CSN,
                 CSO = request.CSO
             };
-            var updated = await _uow.Activities.UpdateAsync(id, args);
+            int updated;
+            try
+            {
+                updated = await _uow.Activities.UpdateAsync(id, args);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
 
             if (updated <= 0)
             {
                 return NotFound();
             }
 
+            try
+            {
+                if (current.ActivityGroupId != null && current.TypeId != request.TypeId)
+                {
+                    await _uow.ActivityGroups.AlignAfterTypeChangeAsync(request.ProjectId, id, current.ActivityGroupId.Value, request.TypeId.Value);
+                }
+
+                await _uow.ActivityLabels.ClearMismatchedAsync(request.ProjectId);
+                if (request.ClearGroup)
+                {
+                    var cleared = await _uow.ActivityGroups.AssignAsync(request.ProjectId, id, null);
+                    if (!string.IsNullOrEmpty(cleared?.Error))
+                    {
+                        throw new InvalidOperationException(cleared.Error);
+                    }
+                }
+
+                if (request.ClearLabel)
+                {
+                    var removed = await _uow.ActivityLabels.RemoveActivityAsync(request.ProjectId, id, request.LabelId);
+                    if (!string.IsNullOrEmpty(removed?.Error))
+                    {
+                        throw new InvalidOperationException(removed.Error);
+                    }
+
+                    if (removed != null && removed.Missing)
+                    {
+                        return NotFound();
+                    }
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                await RestoreActivityAsync(id, current);
+                return BadRequest(new { message = ex.Message });
+            }
+
             await RecordAsync(request.ProjectId, "ActivityUpdated", ProjectHistoryText.ActivityUpdate(current, args));
-
-            if (current.ActivityGroupId != null && current.TypeId != request.TypeId)
-            {
-                await _uow.ActivityGroups.AlignAfterTypeChangeAsync(request.ProjectId, id, current.ActivityGroupId.Value, request.TypeId.Value);
-            }
-
-            await _uow.ActivityLabels.ClearMismatchedAsync(request.ProjectId);
-            if (request.ClearGroup)
-            {
-                var cleared = await _uow.ActivityGroups.AssignAsync(request.ProjectId, id, null);
-                if (!string.IsNullOrEmpty(cleared?.Error))
-                {
-                    return BadRequest(new { message = cleared.Error });
-                }
-            }
-
-            if (request.ClearLabel)
-            {
-                var removed = await _uow.ActivityLabels.RemoveActivityAsync(request.ProjectId, id, request.LabelId);
-                if (removed.Missing)
-                {
-                    return NotFound();
-                }
-            }
 
             var activity = (await _uow.Activities.GetByProjectAsync(request.ProjectId))
                 .FirstOrDefault(item => item.Id == id);
@@ -257,6 +319,45 @@ namespace Mahkias.Api.Controllers
             return NoContent();
         }
 
+        private async Task RestoreActivityAsync(int id, ProjectActivityResult current)
+        {
+            if (current.ActivityGroupId != null)
+            {
+                try
+                {
+                    await _uow.ActivityGroups.AssignAsync(current.ProjectId, id, current.ActivityGroupId);
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+
+            try
+            {
+                await _uow.Activities.UpdateAsync(id, new CreateActivityArgs
+                {
+                    ProjectId = current.ProjectId,
+                    PartNo = current.PartNo,
+                    PartId = current.PartId,
+                    Budget = current.Budget,
+                    Description = current.Description,
+                    DSNNo = current.DSNNo,
+                    Quantity = current.Quantity.HasValue ? Convert.ToInt32(decimal.Truncate(current.Quantity.Value)) : null,
+                    TypeId = current.TypeId,
+                    Unit = current.Unit,
+                    Condition = current.Condition,
+                    SerialNo = current.SerialNo,
+                    TSN = current.TSN,
+                    TSO = current.TSO,
+                    CSN = current.CSN,
+                    CSO = current.CSO,
+                });
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
         private Task RecordAsync(int projectId, string action, string summary)
         {
             if (projectId <= 0 || string.IsNullOrWhiteSpace(summary))
@@ -296,6 +397,13 @@ namespace Mahkias.Api.Controllers
             }
 
             return errors;
+        }
+
+        private static string LimitedField(string value, string label)
+        {
+            return !string.IsNullOrWhiteSpace(value) && value.Trim().Length > 100
+                ? label + " must be 100 characters or fewer."
+                : null;
         }
     }
 }

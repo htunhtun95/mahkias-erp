@@ -1,17 +1,17 @@
 <form class="app-dialog-container quotation-dialog-container" (keydown.enter)="onFieldEnter($event)" (submit)="$event.preventDefault()">
-  @if (isImporting) {
+  @if (busy || reading) {
     <div class="import-overlay" role="status" aria-live="polite" aria-busy="true">
       <mat-progress-bar mode="indeterminate"></mat-progress-bar>
       <div class="import-overlay-body">
         <mat-spinner diameter="40"></mat-spinner>
-        <p>Importing...</p>
+        <p>{{ isImporting ? 'Importing...' : (checkState === 'checking' ? 'Checking...' : 'Reading...') }}</p>
       </div>
     </div>
   }
   <header class="app-dialog-header quotation-dialog-header">
     <div class="title-row">
       <h2>Import Quotation</h2>
-      <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="busy" (click)="cancel()">
+      <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="busy || reading" (click)="cancel()">
         <mat-icon>close</mat-icon>
       </button>
     </div>
@@ -99,13 +99,24 @@
       <app-quotation-date-field label="Valid Until" [(ngModel)]="validUntil" name="validUntil" [disabled]="busy" [externalError]="dateOrderError"></app-quotation-date-field>
       <label>
         <span>Quotation type</span>
-        <select [disabled]="busy" [(ngModel)]="quotationTypeId" name="quotationTypeId">
+        <select [disabled]="busy" [ngModel]="quotationTypeId" (ngModelChange)="onQuotationType($event)" name="quotationTypeId">
           <option [ngValue]="null"></option>
-          @for (type of activityTypes; track type.id) {
+          @for (type of quotationTypeChoices; track type.id) {
             <option [ngValue]="type.id">{{ type.name }}</option>
           }
         </select>
       </label>
+      @if (hasProject && scopeLabels.length) {
+        <label>
+          <span>Label</span>
+          <select [disabled]="busy" [ngModel]="scopeLabelId" (ngModelChange)="onScopeLabel($event)" name="scopeLabelId">
+            <option [ngValue]="null">General</option>
+            @for (label of scopeLabels; track label.id) {
+              <option [ngValue]="label.id">{{ label.name }}</option>
+            }
+          </select>
+        </label>
+      }
       <label class="remarks">
         <span>Remarks</span>
         <textarea rows="2" [attr.disabled]="busy ? '' : null" [(ngModel)]="remarks" name="remarks" autocomplete="off"></textarea>
@@ -244,6 +255,7 @@
               <col class="col-unit" />
               <col class="col-condition" />
               <col class="col-type" />
+              <col class="col-label" />
               <col class="col-price" />
               <col class="col-price" />
               <col class="col-action" />
@@ -259,6 +271,7 @@
                 <th>Unit</th>
                 <th>Condition</th>
                 <th>Activity type</th>
+                <th>Label</th>
                 <th class="price">Unit Price<span class="req" aria-hidden="true">*</span></th>
                 <th class="price">Total Price</th>
                 <th class="action">More</th>
@@ -267,9 +280,9 @@
             <tbody>
               @for (line of filteredLines; track line.row) {
                 <tr>
-                  <td class="dsn" [class.invalid]="lineInvalid(line, 'dsn') && lineSeen(line, 'dsn')"><input [attr.disabled]="busy ? '' : null" [(ngModel)]="line.dsnNo" (ngModelChange)="onDsn(line); touchLine(line, 'dsn')" (blur)="touchLine(line, 'dsn')" [name]="'dsn' + line.row" /></td>
+                  <td class="dsn" [class.invalid]="lineInvalid(line, 'dsn') && lineSeen(line, 'dsn')"><input [attr.disabled]="busy ? '' : null" [(ngModel)]="line.dsnNo" (ngModelChange)="onDsn(line); touchLine(line, 'dsn')" (blur)="touchLine(line, 'dsn')" [name]="'dsn' + line.row" maxlength="100" /></td>
                   <td class="part" [class.invalid]="lineInvalid(line, 'part') && lineSeen(line, 'part')">
-                    <input [attr.disabled]="busy ? '' : null" [(ngModel)]="line.partNo" (ngModelChange)="onPart(line); touchLine(line, 'part')" (blur)="touchLine(line, 'part')" [name]="'part' + line.row" />
+                    <input [attr.disabled]="busy ? '' : null" [(ngModel)]="line.partNo" (ngModelChange)="onPart(line); touchLine(line, 'part')" (blur)="touchLine(line, 'part')" [name]="'part' + line.row" maxlength="100" />
                     @if (line.priceWarning) {
                       <span class="map-badge warning" title="Unit × quantity does not match total">Price</span>
                     }
@@ -312,12 +325,18 @@
                     />
                   </td>
                   <td>
-                    <select [disabled]="busy" [(ngModel)]="line.activityTypeId" [name]="'activityType' + line.row" aria-label="Activity type">
+                    <select [disabled]="busy" [(ngModel)]="line.activityTypeId" (ngModelChange)="linkLine(line)" [name]="'activityType' + line.row" aria-label="Activity type">
                       <option [ngValue]="null"></option>
                       @for (type of activityTypes; track type.id) {
                         <option [ngValue]="type.id">{{ type.name }}</option>
                       }
                     </select>
+                  </td>
+                  <td class="label-cell" [class.invalid]="lineInvalid(line, 'label')">
+                    <input [attr.disabled]="busy ? '' : null" [(ngModel)]="line.label" (ngModelChange)="onLabel(line)" [name]="'label' + line.row" aria-label="Label" placeholder="General" />
+                    @if (line.labelError) {
+                      <span class="label-error">{{ line.labelError }}</span>
+                    }
                   </td>
                   <td class="price" [class.invalid]="lineInvalid(line, 'price') && lineSeen(line, 'unit')">
                     <span class="price-field">
@@ -384,7 +403,7 @@
       <button class="btn" type="button" [disabled]="isImporting" (click)="showMapping()">Back</button>
     }
     <span class="footer-spacer"></span>
-    <button class="btn" type="button" [disabled]="busy" (click)="cancel()">Cancel</button>
+    <button class="btn" type="button" [disabled]="busy || reading" (click)="cancel()">Cancel</button>
     @if (isVerifyStep) {
       <button class="btn primary" type="button" [disabled]="!canStartImport" (click)="startImport()">
         @if (isImporting) {

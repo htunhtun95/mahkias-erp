@@ -17,16 +17,17 @@ import { ConfirmDialog } from '../confirm-dialog/confirm-dialog';
 import { ProjectActivitiesTabComponent } from './tabs/project-activities-tab/project-activities-tab';
 import { ProjectDocumentsTabComponent } from './tabs/project-documents-tab/project-documents-tab';
 import { ProjectHistoryTabComponent } from './tabs/project-history-tab/project-history-tab';
+import { ProjectLabelsTabComponent } from './tabs/project-labels-tab/project-labels-tab';
 import { ProjectPurchasesTabComponent } from './tabs/project-purchases-tab/project-purchases-tab';
 import { ProjectQuotationsTabComponent } from './tabs/project-quotations-tab/project-quotations-tab';
 import { ProcurementTrace } from '../procurement-trace';
 import { PurchaseOrderSync } from '../purchase-order-sync';
 import { QuotationSync } from '../quotation-sync';
 
-export type ProjectTab = 'activities' | 'procurement' | 'documents' | 'history';
+export type ProjectTab = 'activities' | 'procurement' | 'documents' | 'history' | 'labels';
 export type ProcurementSection = 'quotations' | 'purchases';
 
-const PROJECT_TABS: ProjectTab[] = ['activities', 'procurement', 'documents', 'history'];
+const PROJECT_TABS: ProjectTab[] = ['activities', 'procurement', 'documents', 'history', 'labels'];
 const PROCUREMENT_SECTIONS: ProcurementSection[] = ['quotations', 'purchases'];
 
 @Component({
@@ -38,6 +39,7 @@ const PROCUREMENT_SECTIONS: ProcurementSection[] = ['quotations', 'purchases'];
     ProjectActivitiesTabComponent,
     ProjectDocumentsTabComponent,
     ProjectHistoryTabComponent,
+    ProjectLabelsTabComponent,
     ProjectQuotationsTabComponent,
     ProjectPurchasesTabComponent,
   ],
@@ -57,6 +59,7 @@ export class ProjectDetailsComponent implements OnInit, OnDestroy {
   private syncSub?: Subscription;
   private traceSub?: Subscription;
   private activitiesTab = viewChild(ProjectActivitiesTabComponent);
+  private labelsTab = viewChild(ProjectLabelsTabComponent);
   private documentsTab = viewChild(ProjectDocumentsTabComponent);
   private purchasesTab = viewChild(ProjectPurchasesTabComponent);
   private quotationsTab = viewChild(ProjectQuotationsTabComponent);
@@ -262,7 +265,7 @@ export class ProjectDetailsComponent implements OnInit, OnDestroy {
         return;
       }
 
-      if (tab === 'documents' || tab === 'history') {
+      if (tab === 'documents' || tab === 'history' || tab === 'labels') {
         this.tab = tab;
         if (params.get('section')) {
           this.router.navigate([], {
@@ -275,7 +278,11 @@ export class ProjectDetailsComponent implements OnInit, OnDestroy {
         return;
       }
 
+      const enteringActivities = this.tab !== 'activities';
       this.tab = 'activities';
+      if (enteringActivities) {
+        this.activitiesTab()?.refreshLabels();
+      }
       if (params.get('section')) {
         this.router.navigate([], {
           relativeTo: this.route,
@@ -343,6 +350,14 @@ export class ProjectDetailsComponent implements OnInit, OnDestroy {
 
   manageDocuments() {
     this.documentsTab()?.manage();
+  }
+
+  openAddLabel() {
+    this.labelsTab()?.openCreate();
+  }
+
+  onLabelsChanged() {
+    this.activitiesTab()?.refreshLabels();
   }
 
   selectSection(section: ProcurementSection) {

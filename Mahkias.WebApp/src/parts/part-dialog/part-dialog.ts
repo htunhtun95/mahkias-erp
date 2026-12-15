@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
 import { blockEnterSubmit } from '../../core/block-enter-submit';
+import { closeOnEscape } from '../../core/close-on-escape';
 import { requiredText } from '../../core/required-text';
 import { whileBusy } from '../../core/while-busy';
 import { PartRecord, ProjectApiService } from '../../core/services/project-api.service';
@@ -23,6 +24,10 @@ export class PartDialog {
 
   isSaving = false;
   error = '';
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   form = this.fb.group({
     partNo: [this.data?.part?.partNo ?? '', requiredText],
@@ -96,11 +101,13 @@ export class PartDialog {
     const request = this.data?.part
       ? this.api.updatePart(this.data.part.id, body)
       : this.api.createPart(body);
+    this.dialogRef.disableClose = true;
     request.pipe(whileBusy((busy) => {
       this.isSaving = busy;
     })).subscribe({
       next: (part) => this.dialogRef.close(part),
       error: (err: HttpErrorResponse) => {
+        this.dialogRef.disableClose = true;
         const message = typeof err.error === 'string' ? err.error : err.error?.message;
         this.error = message || 'The part could not be saved.';
       },

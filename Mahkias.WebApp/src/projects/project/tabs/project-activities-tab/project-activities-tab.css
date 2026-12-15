@@ -187,8 +187,23 @@
 }
 
 .batch-toggle {
+  position: relative;
   margin-left: auto;
   flex-shrink: 0;
+  border: 1px solid #bdc1c6;
+  border-radius: 8px;
+  background: #f8f9fa;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.12);
+}
+
+.batch-toggle:hover:not(:disabled):not(.active) {
+  border-color: #80868b;
+  background: #fff;
+}
+
+.batch-toggle.active:hover:not(:disabled) {
+  border-color: #1a73e8;
+  background: #d2e3fc;
 }
 
 .filter-empty {
@@ -256,7 +271,17 @@
 }
 
 .group-header:has(.label-switch) .batch-toggle {
-  margin-left: 0;
+  margin-left: 14px;
+}
+
+.group-header:has(.label-switch) .batch-toggle::before {
+  content: "";
+  position: absolute;
+  left: -18px;
+  top: 4px;
+  width: 1px;
+  height: 28px;
+  background: #dadce0;
 }
 
 .label-switch .segment-btn {

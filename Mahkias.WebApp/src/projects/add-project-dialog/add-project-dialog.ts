@@ -4,6 +4,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors } f
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
 import { blockEnterSubmit } from '../../core/block-enter-submit';
+import { closeOnEscape } from '../../core/close-on-escape';
 import { requiredText } from '../../core/required-text';
 import { whileBusy } from '../../core/while-busy';
 import { Project, ProjectApiService } from '../../core/services/project-api.service';
@@ -31,6 +32,10 @@ export class AddProjectDialog {
   error = '';
 
   private deadlineField = viewChild(QuotationDateFieldComponent);
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
 
   form = this.fb.group({
     name: [this.data?.project?.name ?? '', requiredText],
@@ -95,6 +100,7 @@ export class AddProjectDialog {
     })).subscribe({
       next: (project) => this.dialogRef.close(this.isEdit ? true : project),
       error: (err: HttpErrorResponse) => {
+        this.dialogRef.disableClose = true;
         if (this.isDuplicateReference(err)) {
           this.referenceError = 'This Reference code is already in use.';
           return;

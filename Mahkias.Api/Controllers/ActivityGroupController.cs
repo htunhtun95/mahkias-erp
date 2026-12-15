@@ -69,7 +69,15 @@ namespace Mahkias.Api.Controllers
                 return BadRequest(new { message = "Budget must be zero or more." });
             }
 
-            var updated = await _uow.ActivityGroups.UpdateAsync(id, projectId, request.Name, request.Description, request.TypeId, request.Budget);
+            bool updated;
+            try
+            {
+                updated = await _uow.ActivityGroups.UpdateAsync(id, projectId, request.Name, request.Description, request.TypeId, request.Budget);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
             if (!updated)
             {
                 return NotFound();
@@ -87,7 +95,16 @@ namespace Mahkias.Api.Controllers
         [HttpDelete("/api/projects/{projectId}/activity-groups/{id}")]
         public async Task<IActionResult> Delete(int projectId, int id)
         {
-            var deleted = await _uow.ActivityGroups.DeleteAsync(id, projectId);
+            bool deleted;
+            try
+            {
+                deleted = await _uow.ActivityGroups.DeleteAsync(id, projectId);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+
             if (!deleted)
             {
                 return NotFound();

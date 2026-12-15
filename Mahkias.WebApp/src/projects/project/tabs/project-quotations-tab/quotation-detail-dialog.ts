@@ -147,6 +147,9 @@ export class QuotationDetailDialog implements OnInit {
   }
 
   close() {
+    if (this.loading) {
+      return;
+    }
     this.dialogRef.close(false);
   }
 }

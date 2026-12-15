@@ -142,6 +142,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
 
         public int? QuotationTypeId { get; set; }
 
+        public int? ActivityLabelId { get; set; }
+
         public string QuotationType { get; set; }
 
         public int VersionNumber { get; set; }

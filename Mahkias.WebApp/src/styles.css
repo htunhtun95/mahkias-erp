@@ -1215,13 +1215,31 @@ textarea.cdk-textarea-autosize-measuring-firefox {
   height: auto;
 }
 
+.cdk-overlay-pane.po-new-panel app-create-quotation-dialog table.sheet tbody tr {
+  vertical-align: middle;
+}
+
 .cdk-overlay-pane.po-new-panel app-create-quotation-dialog table.sheet tbody td {
+  box-sizing: border-box;
   height: 44px;
+  padding: 0 !important;
+  vertical-align: middle;
+  line-height: 26px;
 }
 
 .cdk-overlay-pane.po-new-panel app-create-quotation-dialog table.sheet tbody td.description {
   height: auto;
   min-height: 44px;
+}
+
+.cdk-overlay-pane.po-new-panel app-create-quotation-dialog table.sheet tbody td :is(input, select) {
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px;
+  line-height: 44px;
+  vertical-align: middle;
 }
 
 .cdk-overlay-pane.po-new-panel app-create-quotation-dialog table.sheet tbody td > textarea {
@@ -1230,9 +1248,15 @@ textarea.cdk-textarea-autosize-measuring-firefox {
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
-  height: auto !important;
+  height: 44px !important;
   min-width: 0;
-  min-height: 26px;
+  min-height: 44px;
+  max-height: none;
+  margin: 0;
+  padding: 9px 8px;
+  line-height: 26px;
+  overflow: hidden;
+  vertical-align: middle;
 }
 
 .cdk-overlay-pane.po-new-panel table.sheet tbody td.qty:has(.moq-note),
@@ -1296,7 +1320,9 @@ textarea.cdk-textarea-autosize-measuring-firefox {
 }
 
 .cdk-overlay-pane.po-new-panel table.sheet tbody td.qty > .qty-edit.qty-unit > app-lookup-combobox,
-.cdk-overlay-pane.po-new-panel table.app-grid-table tbody td.qty > .qty-edit.qty-unit > app-lookup-combobox {
+.cdk-overlay-pane.po-new-panel table.app-grid-table tbody td.qty > .qty-edit.qty-unit > app-lookup-combobox,
+.cdk-overlay-pane.po-new-panel table.sheet tbody td.qty > .qty-edit.qty-unit > .line-lookup,
+.cdk-overlay-pane.po-new-panel table.app-grid-table tbody td.qty > .qty-edit.qty-unit > .line-lookup {
   position: relative;
   inset: auto;
   width: auto;
@@ -1314,9 +1340,9 @@ textarea.cdk-textarea-autosize-measuring-firefox {
 .cdk-overlay-pane.po-new-panel table.sheet tbody td > :is(input, select),
 .cdk-overlay-pane.po-new-panel table.import-sheet tbody td > :is(input, select),
 .cdk-overlay-pane.po-new-panel table.app-grid-table tbody td > :is(input, select),
-.cdk-overlay-pane.po-new-panel table.sheet tbody td > :is(app-activity-suggest, app-lookup-combobox, .price-field, .dsn-field),
-.cdk-overlay-pane.po-new-panel table.import-sheet tbody td > :is(app-activity-suggest, app-lookup-combobox, .price-field, .dsn-field),
-.cdk-overlay-pane.po-new-panel table.app-grid-table tbody td > :is(app-activity-suggest, app-lookup-combobox, .price-field, .dsn-field) {
+.cdk-overlay-pane.po-new-panel table.sheet tbody td > :is(app-activity-suggest, app-lookup-combobox, .line-lookup, .price-field, .dsn-field),
+.cdk-overlay-pane.po-new-panel table.import-sheet tbody td > :is(app-activity-suggest, app-lookup-combobox, .line-lookup, .price-field, .dsn-field),
+.cdk-overlay-pane.po-new-panel table.app-grid-table tbody td > :is(app-activity-suggest, app-lookup-combobox, .line-lookup, .price-field, .dsn-field) {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
@@ -1326,9 +1352,9 @@ textarea.cdk-textarea-autosize-measuring-firefox {
   margin: 0;
 }
 
-.cdk-overlay-pane.po-new-panel table.sheet tbody td :is(app-activity-suggest, app-lookup-combobox, .lookup-combobox) :is(input, select),
-.cdk-overlay-pane.po-new-panel table.import-sheet tbody td :is(app-activity-suggest, app-lookup-combobox, .lookup-combobox) :is(input, select),
-.cdk-overlay-pane.po-new-panel table.app-grid-table tbody td :is(app-activity-suggest, app-lookup-combobox, .lookup-combobox) :is(input, select) {
+.cdk-overlay-pane.po-new-panel table.sheet tbody td :is(app-activity-suggest, app-lookup-combobox, .lookup-combobox, .line-lookup) :is(input, select),
+.cdk-overlay-pane.po-new-panel table.import-sheet tbody td :is(app-activity-suggest, app-lookup-combobox, .lookup-combobox, .line-lookup) :is(input, select),
+.cdk-overlay-pane.po-new-panel table.app-grid-table tbody td :is(app-activity-suggest, app-lookup-combobox, .lookup-combobox, .line-lookup) :is(input, select) {
   position: relative;
   inset: auto;
   display: block;

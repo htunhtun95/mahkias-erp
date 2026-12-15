@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MaterialModule } from '../../app/material-module';
 import { blockEnterSubmit } from '../../core/block-enter-submit';
+import { closeOnEscape } from '../../core/close-on-escape';
 import { requiredText } from '../../core/required-text';
 import { whileBusy } from '../../core/while-busy';
 import { PartAlternate, PartSuggestion, ProjectApiService } from '../../core/services/project-api.service';
@@ -30,6 +31,10 @@ export class PartAlternateDialog {
 
   isSaving = false;
   error = '';
+
+  constructor() {
+    closeOnEscape(this.dialogRef, () => this.cancel());
+  }
   private selectedPartId = this.data.alternate?.partId ?? null;
   private selectedPartNo = this.data.alternate?.partNo ?? null;
 
@@ -97,9 +102,11 @@ export class PartAlternateDialog {
       ? this.api.updatePartAlternate(this.data.partId, this.data.alternate.id, body)
       : this.api.addPartAlternate(this.data.partId, body);
     this.error = '';
+    this.dialogRef.disableClose = true;
     request.pipe(whileBusy((busy) => (this.isSaving = busy))).subscribe({
       next: () => this.dialogRef.close(true),
       error: (err: HttpErrorResponse) => {
+        this.dialogRef.disableClose = true;
         const message = typeof err.error === 'string' ? err.error : err.error?.message;
         this.error = message || 'The alternate part could not be saved.';
       },

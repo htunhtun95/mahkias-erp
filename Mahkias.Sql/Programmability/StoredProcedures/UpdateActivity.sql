@@ -20,6 +20,7 @@ CREATE PROCEDURE [dbo].[UpdateActivity]
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET XACT_ABORT ON;
 
     IF @PartNo IS NULL
        OR NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(@PartNo, CHAR(13), N' '), CHAR(10), N' '))), N'') IS NULL
@@ -30,50 +31,68 @@ BEGIN
         RETURN;
     END
 
-    UPDATE projects.Activities
-    SET
-        DSNNo = LTRIM(RTRIM(@DSNNo)),
-        PartNo = @PartNo,
-        ActivityTypeId = @TypeId,
-        Quantity = @Quantity,
-        Budget = @Budget,
-        Description = NULLIF(@Description, N''),
-        Unit = NULLIF(LTRIM(RTRIM(@Unit)), N''),
-        Condition = NULLIF(LTRIM(RTRIM(@Condition)), N''),
-        SerialNo = NULLIF(LTRIM(RTRIM(@SerialNo)), N''),
-        TSN = NULLIF(LTRIM(RTRIM(@TSN)), N''),
-        TSO = NULLIF(LTRIM(RTRIM(@TSO)), N''),
-        CSN = NULLIF(LTRIM(RTRIM(@CSN)), N''),
-        CSO = NULLIF(LTRIM(RTRIM(@CSO)), N''),
-        ModifiedAt = GETDATE()
-    WHERE Id = @Id
-      AND IsDeleted = 0
-      AND (@ProjectId IS NULL OR ProjectId = @ProjectId);
-
-    DECLARE @Updated INT = @@ROWCOUNT;
-
-    IF @Updated > 0
-    BEGIN
-        DECLARE @ResolvedPartId INT;
-        EXEC dbo.ResolveActivityPart
-            @PartId = @PartId,
-            @PartNo = @PartNo,
-            @Description = @Description,
-            @ResolvedPartId = @ResolvedPartId OUTPUT;
+    BEGIN TRY
+        BEGIN TRANSACTION;
 
         UPDATE projects.Activities
-        SET PartId = @ResolvedPartId
-        WHERE Id = @Id;
+        SET
+            DSNNo = LTRIM(RTRIM(@DSNNo)),
+            PartNo = @PartNo,
+            ActivityTypeId = @TypeId,
+            Quantity = @Quantity,
+            Budget = @Budget,
+            Description = NULLIF(@Description, N''),
+            Unit = NULLIF(LTRIM(RTRIM(@Unit)), N''),
+            Condition = NULLIF(LTRIM(RTRIM(@Condition)), N''),
+            SerialNo = NULLIF(LTRIM(RTRIM(@SerialNo)), N''),
+            TSN = NULLIF(LTRIM(RTRIM(@TSN)), N''),
+            TSO = NULLIF(LTRIM(RTRIM(@TSO)), N''),
+            CSN = NULLIF(LTRIM(RTRIM(@CSN)), N''),
+            CSO = NULLIF(LTRIM(RTRIM(@CSO)), N''),
+            ModifiedAt = GETDATE()
+        WHERE Id = @Id
+          AND IsDeleted = 0
+          AND (@ProjectId IS NULL OR ProjectId = @ProjectId);
 
-        DECLARE @ResolvedProjectId INT = COALESCE(
-            @ProjectId,
-            (SELECT ProjectId FROM projects.Activities WHERE Id = @Id)
-        );
-        EXEC dbo.SaveActivityAlternativeParts
-            @ActivityId = @Id,
-            @ProjectId = @ResolvedProjectId,
-            @PartNo = @PartNo;
-    END
+        DECLARE @Updated INT = @@ROWCOUNT;
 
-    SELECT Updated = @Updated;
+        IF @Updated > 0
+        BEGIN
+            DECLARE @ResolvedPartId INT;
+            EXEC dbo.ResolveActivityPart
+                @PartId = @PartId,
+                @PartNo = @PartNo,
+                @Description = @Description,
+                @ResolvedPartId = @ResolvedPartId OUTPUT;
+
+            UPDATE projects.Activities
+            SET PartId = @ResolvedPartId
+            WHERE Id = @Id;
+
+            DECLARE @ResolvedProjectId INT = COALESCE(
+                @ProjectId,
+                (SELECT ProjectId FROM projects.Activities WHERE Id = @Id)
+            );
+            EXEC dbo.SaveActivityAlternativeParts
+                @ActivityId = @Id,
+                @ProjectId = @ResolvedProjectId,
+                @PartNo = @PartNo;
+
+            DECLARE @IdentityIds NVARCHAR(20) = CAST(@Id AS NVARCHAR(20));
+            EXEC dbo.ValidateActivityIdentities
+                @ProjectId = @ResolvedProjectId,
+                @ActivityIds = @IdentityIds;
+        END
+
+        COMMIT TRANSACTION;
+        SELECT Updated = @Updated;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+        BEGIN
+            ROLLBACK TRANSACTION;
+        END
+
+        ;THROW
+    END CATCH
 END

@@ -10,6 +10,8 @@ namespace Mahkias.Core.Modules.Projects.Data.Result
 
         public int TypeId { get; set; }
 
+        public bool IsCategory { get; set; } = true;
+
         public DateTime CreatedAt { get; set; }
 
         public List<int> ActivityIds { get; set; } = new List<int>();

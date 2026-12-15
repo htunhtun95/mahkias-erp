@@ -5,7 +5,7 @@
       <p class="code">{{ quotation.code }}<app-quotation-version [versionNumber]="quotation.versionNumber" [isLatest]="quotation.isLatest" /></p>
       <p class="subtitle">{{ quotation.supplierName || 'No supplier' }}</p>
     </div>
-    <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" (click)="close()">
+    <button class="erp-modal-close" type="button" matTooltip="Close" aria-label="Close" [disabled]="loading" (click)="close()">
       <mat-icon>close</mat-icon>
     </button>
   </header>

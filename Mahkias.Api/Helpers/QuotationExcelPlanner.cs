@@ -45,6 +45,8 @@ namespace Mahkias.Api.Helpers
 
         public string Location { get; set; }
 
+        public string Label { get; set; }
+
         public DateTime? QuotedDate { get; set; }
 
         public DateTime? ValidUntil { get; set; }
@@ -171,6 +173,7 @@ namespace Mahkias.Api.Helpers
                 var tags = TagJson.NormalizeImported(OptionalLongText(source, form.TagsColumn));
                 var additionalInfo = OptionalLongText(source, form.AdditionalInfoColumn);
                 var location = OptionalBounded(source, form.LocationColumn, "Location", 1028, errors);
+                var label = CellOrDefault(source, form.LabelColumn, form.DefaultLabel);
 
                 if (!TryDate(string.IsNullOrWhiteSpace(quotedDateText) ? form.DefaultQuotedDate : quotedDateText, out var quotedDate))
                 {
@@ -257,6 +260,7 @@ namespace Mahkias.Api.Helpers
                     Tags = tags,
                     AdditionalInfo = additionalInfo,
                     Location = location,
+                    Label = label?.Trim(),
                     QuotedDate = quotedDate,
                     ValidUntil = validUntil,
                     UnitPrice = unit,
