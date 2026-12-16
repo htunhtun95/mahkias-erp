@@ -193,10 +193,10 @@
                   class="line-description"
                   rows="1"
                   [disabled]="locked"
-                  [ngModel]="row.description"
-                  (ngModelChange)="onDescription(row, $event)"
+                  [(ngModel)]="row.description"
                   (input)="fitDescription($any($event.target))"
                   [name]="'desc' + row.key"
+                  aria-label="Description"
                 ></textarea>
               </td>
               @if (showCategories) {

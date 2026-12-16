@@ -672,9 +672,16 @@ label.invalid select:focus {
 .sheet td.description {
   width: auto;
   min-width: 0;
-  overflow: hidden;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.sheet tbody td.description {
+  height: auto;
+  min-height: 44px;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
 }
 
 .sheet th.category,
@@ -737,6 +744,7 @@ label.invalid select:focus {
 }
 
 .sheet tbody tr {
+  height: 44px;
   vertical-align: middle;
 }
 
@@ -881,12 +889,16 @@ label.invalid select:focus {
   width: 100%;
   height: 44px;
   min-height: 44px;
+  max-height: none;
   margin: 0;
   padding: 9px 8px;
+  border: 0;
   resize: none;
   overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   line-height: 26px;
-  vertical-align: middle;
 }
 
 .sheet tbody td:focus-within {

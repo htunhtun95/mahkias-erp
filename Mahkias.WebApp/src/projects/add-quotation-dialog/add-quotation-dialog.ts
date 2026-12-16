@@ -48,7 +48,6 @@ interface QuoteRow {
   dsnNo: string;
   partNo: string;
   description: string;
-  descriptionRows: number;
   condition: string;
   serialNo: string;
   tsn: string;
@@ -532,26 +531,14 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     this.lookupEditorKey = '';
   }
 
-  onDescription(row: QuoteRow, value: string) {
-    row.description = value;
-    row.descriptionRows = descriptionRowCount(value);
-  }
-
   fitDescription(field: HTMLTextAreaElement | null) {
     if (!field) {
       return;
     }
-    const value = field.value ?? '';
-    if (!value.trim()) {
-      field.style.removeProperty('height');
-      return;
-    }
     field.style.setProperty('height', '44px', 'important');
-    if (field.scrollHeight <= field.clientHeight + 1) {
-      field.style.removeProperty('height');
-      return;
-    }
-    field.style.setProperty('height', `${field.scrollHeight}px`, 'important');
+    const needed = field.scrollHeight;
+    const height = needed > 52 ? needed : 44;
+    field.style.setProperty('height', `${height}px`, 'important');
   }
 
   private touchList() {
@@ -1568,7 +1555,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     });
   }
 
-  private priceRow(row: Omit<QuoteRow, 'descriptionRows' | 'activityTypeManual' | 'unitExplicit' | 'totalExplicit' | 'combinedPart' | 'currencyMark' | 'moqText' | 'moqShort' | 'dsnInvalid' | 'partInvalid' | 'qtyInvalid' | 'priceInvalid' | 'leadInvalid' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId' | 'categoryId'> & Partial<Pick<QuoteRow, 'activityTypeManual' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId' | 'categoryId'>>): QuoteRow {
+  private priceRow(row: Omit<QuoteRow, 'activityTypeManual' | 'unitExplicit' | 'totalExplicit' | 'combinedPart' | 'currencyMark' | 'moqText' | 'moqShort' | 'dsnInvalid' | 'partInvalid' | 'qtyInvalid' | 'priceInvalid' | 'leadInvalid' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId' | 'categoryId'> & Partial<Pick<QuoteRow, 'activityTypeManual' | 'partId' | 'pickedPartNo' | 'initialPartNo' | 'initialPartId' | 'initialPickedPartNo' | 'initialActivityId' | 'categoryId'>>): QuoteRow {
     const partId = row.partId ?? null;
     const pickedPartNo = row.pickedPartNo ?? null;
     const unitPrice = row.unitPrice ?? '';
@@ -1591,7 +1578,6 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
       initialActivityId: row.initialActivityId ?? row.activityId,
       categoryId: row.categoryId ?? null,
       activityTypeManual: row.activityTypeManual ?? false,
-      descriptionRows: 1,
       unitExplicit: !!unitPrice.trim(),
       totalExplicit: !!totalPrice.trim(),
       combinedPart: false,
@@ -1863,12 +1849,7 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
         if (field.dataset['fitted'] === '1') {
           continue;
         }
-        const value = field.value ?? '';
         field.dataset['fitted'] = '1';
-        if (!value.trim()) {
-          field.style.removeProperty('height');
-          continue;
-        }
         this.fitDescription(field);
         budget--;
         if (budget === 0) {
@@ -1897,7 +1878,6 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
     row.totalPrice = totalPrice;
     row.quantity = quantity;
     row.leadTime = leadTime;
-    row.descriptionRows = descriptionRowCount(description);
     row.combinedPart = splitAlternativePartNumbers(partNo).length > 1;
     const priced = !!unitPrice.trim() || !!totalPrice.trim();
     row.dsnInvalid = priced && this.requiresDsn && !dsnNo.trim();
@@ -2045,12 +2025,4 @@ export class CreateQuotationDialogComponent implements AfterViewInit, OnDestroy 
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function descriptionRowCount(value: string): number {
-  const text = value ?? '';
-  if (!text.includes('\n')) {
-    return 1;
-  }
-  return Math.min(Math.max(text.split('\n').length, 1), 8);
 }
